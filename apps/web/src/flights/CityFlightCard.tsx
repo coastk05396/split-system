@@ -47,9 +47,9 @@ function BoardingRouteChip({ item }: { item: DailyFlightItem }) {
   return (
     <span
       aria-label={t("flights.routeAria", { origin: item.origin, dest: item.dest })}
-      className="flight-card-route font-fl-mono inline-flex shrink-0 items-center gap-[3px] rounded-full bg-[#ffedd5] px-[9px] text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412]"
+      className="flight-card-route font-fl-mono inline-flex max-w-full min-w-0 items-center gap-[3px] overflow-hidden rounded-full bg-[#ffedd5] px-2 text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412] min-[360px]:shrink-0 sm:px-[9px]"
     >
-      <span className="font-medium">{item.origin}</span>
+      <span className="min-w-0 truncate font-medium">{item.origin}</span>
       <svg
         aria-hidden="true"
         viewBox="0 0 14 10"
@@ -63,7 +63,7 @@ function BoardingRouteChip({ item }: { item: DailyFlightItem }) {
         <path d="M1 5h11.5" />
         <path d="M9 1.5 12.5 5 9 8.5" />
       </svg>
-      <span className="font-semibold">{item.dest}</span>
+      <span className="min-w-0 truncate font-semibold">{item.dest}</span>
     </span>
   );
 }
@@ -75,8 +75,9 @@ const DEAL_PILL = {
 
 const DEAL_STAMP = {
   card: {
-    stamp: "px-1.5 text-xs leading-[20px]",
-    flame: "size-3.5",
+    stamp:
+      "px-1.5 text-xs leading-[20px] max-[359px]:gap-0.5 max-[359px]:px-1 max-[359px]:text-[11px] max-[359px]:leading-[18px]",
+    flame: "size-3.5 max-[359px]:size-3",
     text: "text-xs leading-[19px]",
   },
   row: {
@@ -152,7 +153,7 @@ export function DealBadge({
 const PRICE_STYLE = {
   card: {
     nt: "text-[11px] text-fl-sub",
-    num: "font-fl-mono text-[22px] leading-[26px] font-semibold tracking-[-0.02em] text-fl-ink",
+    num: "font-fl-mono text-[22px] leading-[26px] font-semibold tracking-[-0.02em] text-fl-ink max-[359px]:text-[18px] max-[359px]:leading-[22px]",
   },
   row: {
     nt: "font-fl-mono text-[15px] font-semibold text-fl-ink",
@@ -265,29 +266,31 @@ export function CityFlightCard({
           }}
           className="flight-head grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_minmax(118px,auto)] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
         >
-          <span className="flex min-w-0 items-center gap-3 py-4 pr-3 pl-3.5">
+          <span className="flex min-w-0 items-center gap-2.5 overflow-hidden py-3.5 pr-2 pl-3 max-[359px]:gap-2 max-[359px]:pl-2.5 sm:gap-3 sm:py-4 sm:pr-3 sm:pl-3.5">
             <CountryFlag countryCode={dest.countryCode} className="size-10 shrink-0" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="flex min-w-0 flex-nowrap items-center gap-2">
-                <span className="flight-card-city min-w-0 truncate text-[20px] leading-[26px] font-bold text-fl-ink">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden min-[360px]:flex-nowrap sm:gap-2">
+                <span className="flight-card-city max-w-full min-w-0 truncate text-[20px] leading-[26px] font-bold text-fl-ink max-[359px]:text-[18px] max-[359px]:leading-[24px]">
                   {flightCityLabel(cheapest, lang)}
                 </span>
                 <BoardingRouteChip item={cheapest} />
               </span>
-              <span className="flex min-w-0 flex-nowrap items-center gap-2 text-[13px] leading-[18px] text-fl-sub">
-                <span className="min-w-0 truncate">{airlineLabel(cheapest, lang)}</span>
+              <span className="flight-card-meta flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden text-[13px] leading-[18px] text-fl-sub min-[360px]:flex-nowrap sm:gap-2">
+                <span className="flight-card-carrier max-w-full min-w-0 truncate">
+                  {airlineLabel(cheapest, lang)}
+                </span>
                 {cheapest.transfers > 0 && (
-                  <span className="shrink-0 font-bold whitespace-nowrap text-[#92400e]">
+                  <span className="flight-card-stops max-w-full min-w-0 truncate font-bold whitespace-nowrap text-[#92400e] min-[360px]:shrink-0">
                     {stopsText(cheapest)}
                   </span>
                 )}
-                <span className="shrink-0 rounded-full bg-[#f1eeea] px-2 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-fl-sub">
+                <span className="flight-card-count max-w-full min-w-0 truncate rounded-full bg-[#f1eeea] px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-fl-sub min-[360px]:shrink-0 sm:px-2">
                   {fareCountText(fares.length)}
                 </span>
               </span>
             </span>
           </span>
-          <span className="flight-stub relative flex flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-4 pr-3.5 pb-[13px] pl-3">
+          <span className="flight-stub relative flex flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-3.5 pr-3 pb-[13px] pl-2.5 max-[359px]:pr-2.5 max-[359px]:pl-2 sm:py-4 sm:pr-3.5 sm:pl-3">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -top-2 -left-2 size-3.5 rounded-full bg-fl-paper"
@@ -297,12 +300,12 @@ export function CityFlightCard({
               className="pointer-events-none absolute -bottom-2 -left-2 size-3.5 rounded-full bg-fl-paper"
             />
             <Price item={cheapest} size="card" />
-            <span className="flex w-full items-center justify-end gap-1.5">
+            <span className="flex w-full items-center justify-end gap-1.5 max-[359px]:gap-1">
               <DealBadge item={cheapest} variant="stamp" />
               <ChevronDown
                 aria-hidden="true"
                 strokeWidth={2.2}
-                className="flight-chev size-[18px] shrink-0 text-fl-muted"
+                className="flight-chev size-[18px] shrink-0 text-fl-muted max-[359px]:size-4"
               />
             </span>
           </span>
