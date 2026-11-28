@@ -399,9 +399,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
           </button>
         </div>
       ) : (
-        <ul
-          className={`flight-city-grid grid grid-cols-1 gap-3 md:grid-cols-2 ${introActive ? "flight-intro" : ""}`}
-        >
+        <ul className={`flight-city-grid grid gap-3 ${introActive ? "flight-intro" : ""}`}>
           {groups.map((group, index) => (
             <li key={group.cityKey} className="min-w-0">
               <CityFlightCard

@@ -1458,9 +1458,15 @@ body::before {
   }
 }
 
-/* Desktop: City Cards in a row share the taller one's height (a Nonstop Fare line adds one), except
-   beside an open card, which would leave its neighbour a tall empty box. */
-@media (min-width: 48rem) {
+/* Column count follows available board width so cards stay >= 340px when two columns appear. */
+.flight-city-grid {
+  container: flight-city-grid / inline-size;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+
+/* Two-column rows: collapsed cards share the taller one's height (e.g. a Nonstop Fare line),
+   except beside an open card, which would leave its neighbour a tall empty box. */
+@container flight-city-grid (min-width: 692px) {
   .flight-city-grid > li {
     display: flex;
     flex-direction: column;
@@ -1494,8 +1500,8 @@ body::before {
 .flight-head-main {
   container: flight-head-main / inline-size;
 }
-/* Hide secondary fare-count pill when main column content box lacks room (measured on NT$142,800 / 2 stops / 3 fares fallback). */
-@container flight-head-main (max-width: 194px) {
+/* Hide secondary fare-count pill when main column content box lacks room (<= 186px covers 320-360px worst-case fallback while keeping "1 fare" visible at 340px+ grid and 390px phone). */
+@container flight-head-main (max-width: 186px) {
   .flight-card-count {
     display: none;
   }
