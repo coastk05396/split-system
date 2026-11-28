@@ -1057,43 +1057,28 @@ describe("daily flights page", () => {
     expect(await screen.findByRole("button", { name: "關閉篩選" })).toBeVisible();
   });
 
-  it("keeps the fare date line single-line and truncates only the airline on the detail line", async () => {
+  it("shows fare date, origin, airline and directness without the old footnote", async () => {
     const user = userEvent.setup();
     setup();
 
     const firstCard = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
     await user.click(within(firstCard).getByRole("button"));
-    const row = rowsOf(firstCard)[0] as HTMLElement;
-    const dateLine = row.querySelector(".fare-row-date") as HTMLElement;
-    const detailLine = row.querySelector(".fare-row-detail") as HTMLElement;
-    expect(dateLine).not.toHaveClass("flex-wrap");
-    expect(detailLine).toHaveClass("whitespace-nowrap");
-    expect(detailLine).not.toHaveClass("flex-wrap");
-    expect(within(detailLine).getByText("樂桃航空")).toHaveClass("truncate");
-    expect(within(detailLine).getByText("桃園")).not.toHaveClass("truncate");
-    // The 32px circular external-link icon is decoration
-    expect(row.querySelector('span[aria-hidden="true"].size-8')).not.toBeNull();
+    const [row] = rowsOf(firstCard);
+    if (!row) throw new Error("Expected an expanded fare row");
+    expect(within(row).getByText("12/10–12/14")).toBeVisible();
+    expect(within(row).getByText("桃園")).toBeVisible();
+    expect(within(row).getByText("樂桃航空")).toBeVisible();
+    expect(within(row).getByText("直飛")).toBeVisible();
   });
 
-  it("prevents mobile grid/sheet clipping and shows only the update date in the footer", async () => {
+  it("shows city name, route label, short airline name and only the update date in the footer", async () => {
     const user = userEvent.setup();
     setup();
 
     const firstCard = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
-    const list = firstCard.closest("ul");
-    const listItem = firstCard.closest("li");
-    expect(list).toHaveClass("grid-cols-1", "md:grid-cols-2");
-    expect(listItem).toHaveClass("min-w-0");
-    // City shrinks/truncates inside the row; the route chip stays intact on the same line
-    const city = firstCard.querySelector(".flight-card-city");
-    expect(city?.className).toContain("truncate");
-    expect(city).toHaveClass("min-w-0");
-    expect(city).not.toHaveClass("shrink-0");
-    const route = within(firstCard).getByLabelText("TPE 到 NRT");
-    expect(route).toHaveClass("shrink-0");
-    expect(route).not.toHaveClass("truncate");
-    // Airline ellipsizes before it can push the price stub
-    expect(within(firstCard).getByText("樂桃航空").className).toContain("truncate");
+    expect(within(firstCard).getByText("東京")).toBeVisible();
+    expect(within(firstCard).getByLabelText("TPE 到 NRT")).toBeVisible();
+    expect(within(firstCard).getByText("樂桃航空")).toBeVisible();
     // Footer carries only the digest date (no tagline, no disclaimer)
     expect(screen.getByText("11/16 更新")).toBeVisible();
     expect(screen.queryByText(/參考價格為浮動/)).toBeNull();
@@ -1258,62 +1243,66 @@ describe("daily flights page", () => {
       toJSON: () => ({}),
     });
 
-    const matchMediaSpy = vi
-      .spyOn(window, "matchMedia")
-      .mockReturnValue({ matches: false } as MediaQueryList);
+    const prevMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+    try {
+      await user.click(tokyoToggle);
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+      });
 
-    await user.click(tokyoToggle);
-    await waitFor(() => {
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+      // Collapse, enable reduced motion, and reopen: uses instant ("auto") scroll
+      await user.click(tokyoToggle);
+      scrollIntoView.mockClear();
+      window.matchMedia = vi.fn(
+        (query: string) =>
+          ({ matches: query.includes("prefers-reduced-motion") }) as MediaQueryList,
+      );
+      await user.click(tokyoToggle);
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+      });
+    } finally {
+      if (prevMatchMedia) Object.defineProperty(window, "matchMedia", prevMatchMedia);
+    }
+  });
+
+  it("scrolls an opened card above the fixed mobile bottom nav when signed in", async () => {
+    const user = userEvent.setup();
+    setup("/flights", makeUser("小宇"));
+    const tokyoToggle = await screen.findByRole("button", { name: /東京/ });
+    const card = tokyoToggle.closest(".flight-card") as HTMLElement;
+    const scrollIntoView = vi.fn();
+    card.scrollIntoView = scrollIntoView;
+
+    const bottomNav = screen.getByRole("navigation", { name: "底部導覽" });
+    vi.spyOn(bottomNav, "getBoundingClientRect").mockReturnValue({
+      top: window.innerHeight - 68,
+      bottom: window.innerHeight,
+      left: 0,
+      right: 390,
+      width: 390,
+      height: 68,
+      x: 0,
+      y: window.innerHeight - 68,
+      toJSON: () => ({}),
+    });
+    // Card bottom sits inside window.innerHeight, yet behind the 68px fixed bottom nav
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+      bottom: window.innerHeight - 20,
+      top: window.innerHeight - 220,
+      left: 0,
+      right: 350,
+      width: 350,
+      height: 200,
+      x: 0,
+      y: window.innerHeight - 220,
+      toJSON: () => ({}),
     });
 
-    // Collapse, enable reduced motion, and reopen: uses instant ("auto") scroll
-    await user.click(tokyoToggle);
-    scrollIntoView.mockClear();
-    matchMediaSpy.mockImplementation(
-      (query) => ({ matches: query.includes("prefers-reduced-motion") }) as MediaQueryList,
-    );
     await user.click(tokyoToggle);
     await waitFor(() => {
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
     });
-
-    matchMediaSpy.mockRestore();
-  });
-
-  it("plays the card entrance once per load (capped at 7 cards) and stops replaying after a filter change", async () => {
-    const user = userEvent.setup();
-    const { api } = setup();
-    setItems(
-      api,
-      ["NRT", "ICN", "KIX", "FUK", "OKA", "CTS", "PUS", "HKG", "BKK"].map((dest, i) =>
-        fare(`c-${dest}`, {
-          dest,
-          region: dest === "ICN" || dest === "PUS" ? "kr" : dest === "HKG" ? "hkmo" : "jp",
-          priceTwd: 4000 + i * 200,
-        }),
-      ),
-    );
-    await screen.findAllByRole("heading", { level: 2 });
-    const list = (cityHeadings()[0] as HTMLElement).closest("ul") as HTMLElement;
-    expect(list).toHaveClass("flight-intro");
-    const cards = [...list.querySelectorAll<HTMLElement>(".flight-card")];
-    expect(cards.map((c) => c.style.getPropertyValue("--n"))).toEqual([
-      "0",
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-      "6",
-      "6",
-      "6",
-    ]);
-
-    // Changing a filter disables the entrance class so restored cards never replay it
-    await chooseArea(user, "日本");
-    expect(list).not.toHaveClass("flight-intro");
-    await chooseArea(user, "全部");
-    expect(list).not.toHaveClass("flight-intro");
   });
 });

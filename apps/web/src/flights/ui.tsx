@@ -9,7 +9,7 @@ import {
   type TripComAffiliateConfig,
 } from "@split/shared";
 import { ExternalLink } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { useDeps } from "../app/AppProviders.js";
 import { t } from "../i18n/messages.js";
 
@@ -171,4 +171,37 @@ export { PublicHeader } from "./PublicHeader.js";
 export function flightsUpdatedNote(date: string, isFallback: boolean): string {
   const short = date.length >= 10 ? date.slice(5).replace("-", "/") : date;
   return t(isFallback ? "flights.updatedSample" : "flights.updatedAt", { date: short });
+}
+
+type FlightIntroScope = "flights" | "landing";
+const playedFlightIntros = new Set<FlightIntroScope>();
+
+/** Plays the card entrance at most once per page visit (ignoring filter/locale remounts and pending samples). */
+export function useFlightBoardIntro(
+  scope: FlightIntroScope,
+  ready: boolean,
+): readonly [boolean, () => void] {
+  const [suppressed, setSuppressed] = useState(() => playedFlightIntros.has(scope));
+
+  useEffect(() => {
+    if (!ready || suppressed || playedFlightIntros.has(scope)) return;
+    const markTimer = window.setTimeout(() => {
+      playedFlightIntros.add(scope);
+    }, 0);
+    return () => {
+      window.clearTimeout(markTimer);
+    };
+  }, [scope, ready, suppressed]);
+
+  function stopIntro() {
+    playedFlightIntros.add(scope);
+    setSuppressed(true);
+  }
+
+  return [ready && !suppressed, stopIntro] as const;
+}
+
+/** Clears played entrance state for test isolation between rendered apps. */
+export function resetFlightIntros(): void {
+  playedFlightIntros.clear();
 }

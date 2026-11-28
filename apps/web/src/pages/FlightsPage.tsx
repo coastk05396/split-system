@@ -17,7 +17,7 @@ import { type FlightArea, FLIGHT_AREAS, flightAreaOf } from "../flights/areas.js
 import { CityFlightCard } from "../flights/CityFlightCard.js";
 import { groupByCity } from "../flights/groups.js";
 import { FlightsTitle } from "../flights/FlightsTitle.js";
-import { flightsUpdatedNote } from "../flights/ui.js";
+import { flightsUpdatedNote, useFlightBoardIntro } from "../flights/ui.js";
 import { Loading } from "../groups/ui.js";
 import { getLocale, type MessageId, t } from "../i18n/messages.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
@@ -103,11 +103,10 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
   const [stops, setStops] = useState<FlightStopsFilter>("all");
   const [maxPriceTwd, setMaxPriceTwd] = useState<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [introActive, setIntroActive] = useState(true);
-
-  function stopIntro() {
-    if (introActive) setIntroActive(false);
-  }
+  const [introActive, stopIntro] = useFlightBoardIntro(
+    "flights",
+    !query.isPending && query.data.items.length > 0,
+  );
 
   function resetDrawerFilters() {
     stopIntro();

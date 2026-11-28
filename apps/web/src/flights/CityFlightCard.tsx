@@ -75,13 +75,13 @@ const DEAL_PILL = {
 
 const DEAL_STAMP = {
   card: {
-    stamp: "px-1.5 text-xs leading-[19px]",
-    flame: "size-3",
+    stamp: "px-1.5 text-xs leading-[20px]",
+    flame: "size-3.5",
     text: "text-xs leading-[19px]",
   },
   row: {
-    stamp: "px-[5px] text-[11px] leading-4",
-    flame: "size-[11px]",
+    stamp: "px-[5px] text-[11px] leading-[18px]",
+    flame: "size-3",
     text: "text-[11px] leading-4",
   },
 } as const;
@@ -106,9 +106,13 @@ export function DealBadge({
     if (pct >= STAMP_MIN_PCT) {
       return (
         <span
-          className={`flight-stamp inline-flex -rotate-3 items-center gap-[3px] rounded-[3px] border-[1.5px] border-fl-green font-bold whitespace-nowrap text-fl-green tabular-nums ${styles.stamp} ${className}`}
+          className={`flight-stamp inline-flex -rotate-3 items-center gap-1 rounded-[4px] bg-fl-green font-bold whitespace-nowrap text-white tabular-nums ${styles.stamp} ${className}`}
         >
-          <Flame aria-hidden="true" strokeWidth={2.4} className={`${styles.flame} shrink-0`} />
+          <Flame
+            aria-hidden="true"
+            strokeWidth={2}
+            className={`${styles.flame} shrink-0 rounded-full bg-white p-0.5 text-fl-green`}
+          />
           {text}
         </span>
       );
@@ -221,7 +225,17 @@ export function CityFlightCard({
     const timer = window.setTimeout(() => {
       const card = cardRef.current;
       if (card === null) return;
-      if (card.getBoundingClientRect().bottom > window.innerHeight) {
+      const bottomNav = document.querySelector<HTMLElement>("[data-bottom-nav]");
+      const navRect = bottomNav?.getBoundingClientRect();
+      const navVisible =
+        bottomNav !== null &&
+        navRect !== undefined &&
+        navRect.height > 0 &&
+        window.getComputedStyle(bottomNav).display !== "none";
+      const viewportBottom = navVisible
+        ? Math.max(0, window.innerHeight - navRect.height)
+        : window.innerHeight;
+      if (card.getBoundingClientRect().bottom > viewportBottom) {
         card.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
       }
     }, 330);

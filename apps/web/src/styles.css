@@ -1392,7 +1392,6 @@ body::before {
 /* GPU-composited avatar stack spread & pointer-isolated hover nudges. */
 .avatar-stack-item,
 .hover-nudge-x,
-.flight-card-plane,
 .stats-cat-icon {
   transition: transform 180ms var(--ease-spring);
 }
@@ -1423,9 +1422,6 @@ body::before {
   .flight-marquee:hover .flight-marquee-track {
     animation-play-state: paused;
   }
-  .flight-card:hover .flight-card-plane {
-    transform: translateX(2px);
-  }
   .stats-cat-btn:hover .stats-cat-icon {
     transform: scale(1.05);
   }
@@ -1451,14 +1447,12 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .avatar-stack-item,
   .hover-nudge-x,
-  .flight-card-plane,
   .stats-cat-icon {
     transition: none;
   }
   .group:active .avatar-stack-item:nth-child(n),
   .group:hover .avatar-stack-item:nth-child(n),
   .group:hover .hover-nudge-x,
-  .flight-card:hover .flight-card-plane,
   .stats-cat-btn:hover .stats-cat-icon {
     transform: none;
   }
@@ -1493,7 +1487,13 @@ body::before {
 
 /* Boarding-pass City Card motion (#239). */
 .flight-card {
+  scroll-margin-bottom: 16px;
   transition: box-shadow 300ms var(--ease-out);
+}
+@media (max-width: 767px) {
+  :has([data-bottom-nav]) .flight-card {
+    scroll-margin-bottom: calc(85px + env(safe-area-inset-bottom));
+  }
 }
 .flight-head {
   transition: transform 220ms var(--ease-out);
@@ -1641,9 +1641,19 @@ body::before {
   .flight-row:hover .flight-go {
     transform: none;
   }
+  .flight-panel,
+  .flight-card[data-open="true"] .flight-panel,
+  .flight-chev,
+  .flight-notch,
+  .flight-card[data-open="true"] .flight-notch,
+  .flight-tear::before,
+  .flight-card[data-open="true"] .flight-tear::before {
+    transition: none;
+  }
   .flight-row,
   .flight-card[data-open="true"] .flight-row {
     transform: none;
+    transition: opacity 120ms var(--ease-out);
     transition-delay: 0ms;
   }
   .flight-notch {

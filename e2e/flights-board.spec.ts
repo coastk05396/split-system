@@ -126,20 +126,53 @@ test.describe("Daily Flights board (phone 390px)", () => {
     const assertTwoLineFares = async () => {
       const card = page.locator(".flight-card").first();
       await card.getByRole("button").click();
-      const rows = card.locator(".fare-row-date");
-      await expect(rows).toHaveCount(2);
-      for (const selector of [".fare-row-date", ".fare-row-detail"]) {
-        const els = card.locator(selector);
-        const count = await els.count();
-        for (let i = 0; i < count; i++) {
-          const metrics = await els.nth(i).evaluate((el) => {
-            const style = getComputedStyle(el);
-            const lh = Number.parseFloat(style.lineHeight);
-            const h = el.getBoundingClientRect().height;
-            return { h, lh };
-          });
-          expect(metrics.h).toBeLessThanOrEqual(metrics.lh + 2);
-        }
+      const dateLines = card.locator(".fare-row-date");
+      const detailLines = card.locator(".fare-row-detail");
+      await expect(dateLines).toHaveCount(2);
+      await expect(detailLines).toHaveCount(2);
+
+      const count = await dateLines.count();
+      for (let i = 0; i < count; i++) {
+        const geometry = await dateLines.nth(i).evaluate((dateEl, detailIdx) => {
+          const cardEl = dateEl.closest(".flight-card");
+          const detailEl = cardEl?.querySelectorAll(".fare-row-detail").item(detailIdx);
+          if (!(detailEl instanceof HTMLElement)) {
+            throw new Error("Missing matching detail row");
+          }
+          const visualLineCount = (el: Element) => {
+            const lineTops: number[] = [];
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let node = walker.nextNode();
+            while (node !== null) {
+              if (node.textContent && node.textContent.trim().length > 0) {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of Array.from(range.getClientRects())) {
+                  if (rect.width === 0 || rect.height === 0) continue;
+                  if (!lineTops.some((t) => Math.abs(t - rect.top) <= 6)) {
+                    lineTops.push(rect.top);
+                  }
+                }
+              }
+              node = walker.nextNode();
+            }
+            return lineTops.length;
+          };
+          const dateRect = dateEl.getBoundingClientRect();
+          const detailRect = detailEl.getBoundingClientRect();
+          return {
+            dateLineCount: visualLineCount(dateEl),
+            detailLineCount: visualLineCount(detailEl),
+            dateBottom: dateRect.bottom,
+            detailTop: detailRect.top,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        }, i);
+
+        expect(geometry.dateLineCount).toBe(1);
+        expect(geometry.detailLineCount).toBe(1);
+        expect(geometry.detailTop).toBeGreaterThanOrEqual(geometry.dateBottom - 1);
+        expect(geometry.overflowX).toBeLessThanOrEqual(0);
       }
     };
 
