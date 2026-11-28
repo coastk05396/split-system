@@ -342,6 +342,52 @@ test.describe("Daily Flights board (phone geometry)", () => {
     ],
   };
 
+  const PARIS_THREE_FARE_TWO_STOP_BOARD = {
+    date: "2026-11-26",
+    updatedAt: "2026-11-26T00:00:00Z",
+    items: [
+      {
+        id: "tpe-cdg-3f-1",
+        origin: "TPE",
+        dest: "CDG",
+        region: "longhaul",
+        outDate: "2027-03-01",
+        inDate: "2027-03-10",
+        priceTwd: 142800,
+        discountPct: 99,
+        tag: "steal",
+        airlines: ["CI"],
+        transfers: 2,
+      },
+      {
+        id: "tpe-cdg-3f-2",
+        origin: "TPE",
+        dest: "CDG",
+        region: "longhaul",
+        outDate: "2027-03-05",
+        inDate: "2027-03-15",
+        priceTwd: 150000,
+        discountPct: 0,
+        tag: "normal",
+        airlines: ["CI"],
+        transfers: 2,
+      },
+      {
+        id: "tpe-cdg-3f-3",
+        origin: "TPE",
+        dest: "CDG",
+        region: "longhaul",
+        outDate: "2027-03-08",
+        inDate: "2027-03-18",
+        priceTwd: 160000,
+        discountPct: 0,
+        tag: "normal",
+        airlines: ["CI"],
+        transfers: 2,
+      },
+    ],
+  };
+
   async function measureNarrowHeader(page: Page, city: string) {
     await page.evaluate(() => document.fonts.ready);
     const card = page.locator(".flight-card").filter({ hasText: city });
@@ -369,6 +415,7 @@ test.describe("Daily Flights board (phone geometry)", () => {
           throw new Error("Missing boarding-pass header elements");
         }
 
+        const codeSpans = Array.from(routeEl.querySelectorAll("span"));
         const stubRect = stub.getBoundingClientRect();
         const intersects = (a: DOMRect, b: DOMRect) =>
           !(
@@ -382,11 +429,13 @@ test.describe("Daily Flights board (phone geometry)", () => {
         const routeRect = routeEl.getBoundingClientRect();
         const carrierRect = carrierEl.getBoundingClientRect();
         const stopsRect = stopsEl.getBoundingClientRect();
+        const countVisible = getComputedStyle(countEl).display !== "none";
         const countRect = countEl.getBoundingClientRect();
 
-        const headerLines = [cityRect, routeRect, carrierRect, stopsRect, countRect].reduce<
-          number[]
-        >((centers, r) => {
+        const visibleItems = [cityRect, routeRect, carrierRect, stopsRect];
+        if (countVisible) visibleItems.push(countRect);
+
+        const headerLines = visibleItems.reduce<number[]>((centers, r) => {
           const cy = (r.top + r.bottom) / 2;
           if (!centers.some((c) => Math.abs(c - cy) <= 6)) centers.push(cy);
           return centers;
@@ -396,7 +445,9 @@ test.describe("Daily Flights board (phone geometry)", () => {
         const walker = document.createTreeWalker(mainCol, NodeFilter.SHOW_TEXT);
         let node = walker.nextNode();
         while (node !== null) {
-          if (node.textContent && node.textContent.trim().length > 0) {
+          const parentEl = node.parentElement;
+          const hidden = parentEl !== null && getComputedStyle(parentEl).display === "none";
+          if (!hidden && node.textContent && node.textContent.trim().length > 0) {
             const range = document.createRange();
             range.selectNodeContents(node);
             for (const rect of Array.from(range.getClientRects())) {
@@ -410,26 +461,37 @@ test.describe("Daily Flights board (phone geometry)", () => {
           node = walker.nextNode();
         }
 
-        const mainRects = [cityRect, routeRect, carrierRect, stopsRect, countRect];
+        const round1 = (n: number) => Math.round(n * 10) / 10;
+        const originEl = codeSpans[0];
+        const destEl = codeSpans[1];
         return {
-          cityWidth: Math.round(cityRect.width * 10) / 10,
-          carrierWidth: Math.round(carrierRect.width * 10) / 10,
+          cityWidth: round1(cityRect.width),
+          carrierWidth: round1(carrierRect.width),
+          originWidth: originEl ? round1(originEl.getBoundingClientRect().width) : 0,
+          destWidth: destEl ? round1(destEl.getBoundingClientRect().width) : 0,
+          codesFullyVisible:
+            codeSpans.length === 2 &&
+            codeSpans.every((s) => s.clientWidth > 0 && s.scrollWidth <= s.clientWidth),
           carrierOverflow: getComputedStyle(carrierEl).textOverflow,
-          anyIntersectsStub: mainRects.some((r) => intersects(r, stubRect)),
-          anyRightPastStub: mainRects.some((r) => r.right > stubRect.left + 0.5),
+          anyIntersectsStub: visibleItems.some((r) => intersects(r, stubRect)),
+          anyRightPastStub: visibleItems.some((r) => r.right > stubRect.left + 0.5),
           line1SameRow: cityRect.top < routeRect.bottom && routeRect.top < cityRect.bottom,
           line2SameRow:
             carrierRect.top < stopsRect.bottom &&
             stopsRect.top < carrierRect.bottom &&
-            carrierRect.top < countRect.bottom &&
-            countRect.top < carrierRect.bottom,
-          routeCountSameRow: routeRect.top < countRect.bottom && countRect.top < routeRect.bottom,
+            (!countVisible ||
+              (carrierRect.top < countRect.bottom && countRect.top < carrierRect.bottom)),
+          routeCountSameRow:
+            !countVisible || (routeRect.top < countRect.bottom && countRect.top < routeRect.bottom),
           carrierStopsSameRow:
             carrierRect.top < stopsRect.bottom && stopsRect.top < carrierRect.bottom,
           cityAboveRoute: cityRect.bottom <= routeRect.top + 1,
           routeAboveCarrier: routeRect.bottom <= carrierRect.top + 1,
-          countWhole: countEl.scrollWidth <= countEl.clientWidth + 1,
-          stopsWhole: stopsEl.scrollWidth <= stopsEl.clientWidth + 1,
+          countVisible,
+          countWhole:
+            !countVisible ||
+            (countEl.clientWidth > 0 && countEl.scrollWidth <= countEl.clientWidth + 1),
+          stopsWhole: stopsEl.clientWidth > 0 && stopsEl.scrollWidth <= stopsEl.clientWidth + 1,
           headerLines,
           textLineCount: textLineCenters.length,
           overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -592,72 +654,89 @@ test.describe("Daily Flights board (phone geometry)", () => {
     }
   });
 
-  for (const fontMode of ["board", "fallback"] as const) {
-    for (const fixture of [
-      { label: "NT$34,800 17% 1-stop", board: PARIS_34800_BOARD },
-      { label: "NT$142,800 99% 2-stop", board: PHONE_BOARD },
-    ] as const) {
-      test(`at 320px (${fontMode} fonts, ${fixture.label}), Paris header uses 3 deterministic lines with no stub intersections in zh and en`, async ({
+  for (const width of [320, 360, 375] as const) {
+    for (const fontMode of ["board", "fallback"] as const) {
+      test(`at ${width}px (${fontMode} fonts), Paris headers preserve codes, stops, readable city/carrier, and line cap in zh and en`, async ({
         page,
       }) => {
-        await page.setViewportSize({ width: 320, height: 844 });
+        await page.setViewportSize({ width, height: 844 });
         if (fontMode === "fallback") {
           await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
             route.abort(),
           );
         }
-        await page.route("**/api/v1/flights/daily", (route) =>
-          route.fulfill({ json: fixture.board }),
-        );
-        await page.goto("/flights");
-        await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
 
-        if (fontMode === "fallback") {
-          const loadedFonts = await page.evaluate(async () => {
-            await document.fonts.ready;
-            let count = 0;
-            document.fonts.forEach((f) => {
-              if (f.status === "loaded") count += 1;
-            });
-            return count;
-          });
-          expect(loadedFonts).toBe(0);
-        }
+        const fixtures = [
+          { label: "NT$34,800 17% 1-stop", board: PARIS_34800_BOARD },
+          { label: "NT$142,800 99% 2-stop", board: PHONE_BOARD },
+          { label: "NT$142,800 99% 2-stop 3-fare", board: PARIS_THREE_FARE_TWO_STOP_BOARD },
+        ] as const;
 
-        const assert320Header = (
-          state: Awaited<ReturnType<typeof measureNarrowHeader>>["closed"],
-        ) => {
+        const maxLines = width < 360 ? 3 : 2;
+        const assertHeader = (state: Awaited<ReturnType<typeof measureNarrowHeader>>["closed"]) => {
           expect(state.anyIntersectsStub).toBe(false);
           expect(state.anyRightPastStub).toBe(false);
-          expect(state.cityWidth).toBeGreaterThan(0);
-          expect(state.carrierWidth).toBeGreaterThan(0);
-          expect(state.carrierOverflow).toBe("ellipsis");
-          expect(state.routeCountSameRow).toBe(true);
-          expect(state.carrierStopsSameRow).toBe(true);
-          expect(state.cityAboveRoute).toBe(true);
-          expect(state.routeAboveCarrier).toBe(true);
-          expect(state.countWhole).toBe(true);
+          expect(state.codesFullyVisible).toBe(true);
           expect(state.stopsWhole).toBe(true);
-          expect(state.headerLines).toBe(3);
-          expect(state.textLineCount).toBeLessThanOrEqual(3);
-          expect(state.textLineCount).toBe(3);
+          expect(state.cityWidth).toBeGreaterThanOrEqual(20);
+          expect(state.carrierWidth).toBeGreaterThanOrEqual(20);
+          expect(state.carrierOverflow).toBe("ellipsis");
+          expect(state.countWhole).toBe(true);
+          if (width < 360) {
+            expect(state.routeCountSameRow).toBe(true);
+            expect(state.carrierStopsSameRow).toBe(true);
+            expect(state.cityAboveRoute).toBe(true);
+            expect(state.routeAboveCarrier).toBe(true);
+          } else {
+            expect(state.line1SameRow).toBe(true);
+            expect(state.line2SameRow).toBe(true);
+          }
+          expect(state.headerLines).toBe(maxLines);
+          expect(state.textLineCount).toBe(maxLines);
           expect(state.overflowX).toBeLessThanOrEqual(0);
         };
 
-        const zhHeader320 = await measureNarrowHeader(page, "巴黎");
-        assert320Header(zhHeader320.closed);
-        assert320Header(zhHeader320.open);
+        for (const fixture of fixtures) {
+          await page.unroute("**/api/v1/flights/daily");
+          await page.route("**/api/v1/flights/daily", (route) =>
+            route.fulfill({ json: fixture.board }),
+          );
+          await page.goto("/flights");
+          await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
 
-        await page.getByRole("button", { name: "切換為英文" }).click();
-        await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+          if (fontMode === "fallback") {
+            const loadedFonts = await page.evaluate(async () => {
+              await document.fonts.ready;
+              let count = 0;
+              document.fonts.forEach((f) => {
+                if (f.status === "loaded") count += 1;
+              });
+              return count;
+            });
+            expect(loadedFonts).toBe(0);
+          }
 
-        const enHeader320 = await measureNarrowHeader(page, "Paris");
-        assert320Header(enHeader320.closed);
-        assert320Header(enHeader320.open);
+          const zhHeader = await measureNarrowHeader(page, "巴黎");
+          assertHeader(zhHeader.closed);
+          assertHeader(zhHeader.open);
 
-        console.log(
-          `[320px ${fontMode} ${fixture.label}] zh=${zhHeader320.closed.textLineCount}/${zhHeader320.open.textLineCount} en=${enHeader320.closed.textLineCount}/${enHeader320.open.textLineCount}`,
-        );
+          await page.getByRole("button", { name: "切換為英文" }).click();
+          await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+
+          const enHeader = await measureNarrowHeader(page, "Paris");
+          assertHeader(enHeader.closed);
+          assertHeader(enHeader.open);
+
+          if ((width === 320 || width === 360) && fontMode === "fallback") {
+            console.log(
+              `[${width}px ${fontMode} en ${fixture.label}] codes=${enHeader.closed.originWidth}/${enHeader.closed.destWidth} city=${enHeader.closed.cityWidth} carrier=${enHeader.closed.carrierWidth} countVisible=${enHeader.closed.countVisible}`,
+            );
+          }
+
+          // Switch back to zh-TW before loading the next fixture so heading/locale match.
+          await page.getByRole("button", { name: "Switch to Traditional Chinese" }).click();
+          await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
+        }
       });
     }
   }
@@ -692,8 +771,9 @@ test.describe("Daily Flights board (phone geometry)", () => {
     for (const state of [signedInHeader320.closed, signedInHeader320.open]) {
       expect(state.anyIntersectsStub).toBe(false);
       expect(state.anyRightPastStub).toBe(false);
-      expect(state.cityWidth).toBeGreaterThan(0);
-      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.codesFullyVisible).toBe(true);
+      expect(state.cityWidth).toBeGreaterThanOrEqual(20);
+      expect(state.carrierWidth).toBeGreaterThanOrEqual(20);
       expect(state.routeCountSameRow).toBe(true);
       expect(state.carrierStopsSameRow).toBe(true);
       expect(state.countWhole).toBe(true);
