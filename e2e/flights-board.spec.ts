@@ -30,7 +30,7 @@ const BOARD = {
     fare("spn", "SPN", 17836, 1, "2026-12-05", "2026-12-12", 30),
     fare("sea", "SEA", 21924, 1, "2026-12-10", "2026-12-17", 29),
     fare("sea-nonstop", "SEA", 22654, 0, "2027-02-18", "2027-02-24", 20),
-    fare("cdg", "CDG", 142800, 1, "2027-03-01", "2027-03-10", 99),
+    fare("cdg", "CDG", 142800, 2, "2027-03-01", "2027-03-10", 99),
   ],
 };
 
@@ -101,13 +101,32 @@ test.describe("Daily Flights board (desktop)", () => {
             .map((a) => {
               const timing = a.effect?.getComputedTiming();
               const frames = a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : [];
-              const firstTransform = frames[0]?.transform;
-              const lastTransform = frames[frames.length - 1]?.transform;
+              const translateYOf = (transform: unknown) => {
+                if (typeof transform !== "string" || transform === "" || transform === "none") {
+                  return 0;
+                }
+                return new DOMMatrix(transform).m42;
+              };
+              const startTranslateY = translateYOf(frames[0]?.transform);
+              const endTranslateY = translateYOf(frames[frames.length - 1]?.transform);
+
+              const prevTime = a.currentTime;
+              const wasPaused = a.playState === "paused";
+              a.pause();
+              a.currentTime = 0;
+              const startTop = el.getBoundingClientRect().top;
+              a.currentTime = typeof timing?.endTime === "number" ? timing.endTime : 560;
+              const endTop = el.getBoundingClientRect().top;
+              a.currentTime = prevTime;
+              if (!wasPaused) a.play();
+
               return {
                 playState: a.playState,
                 duration: typeof timing?.duration === "number" ? timing.duration : 0,
-                firstTransform: typeof firstTransform === "string" ? firstTransform : "",
-                lastTransform: typeof lastTransform === "string" ? lastTransform : "",
+                frameCount: frames.length,
+                startTranslateY,
+                endTranslateY,
+                movedPx: startTop - endTop,
               };
             }),
         );
@@ -119,9 +138,9 @@ test.describe("Daily Flights board (desktop)", () => {
       if (!rise) throw new Error("Missing flight-card-rise animation");
       expect(rise.playState).toBe("running");
       expect(rise.duration).toBeGreaterThan(0);
-      expect(rise.firstTransform).not.toBe("");
-      expect(rise.lastTransform).not.toBe("");
-      expect(rise.firstTransform).not.toBe(rise.lastTransform);
+      expect(rise.frameCount).toBeGreaterThanOrEqual(2);
+      expect(Math.abs(rise.startTranslateY - rise.endTranslateY)).toBeGreaterThanOrEqual(4);
+      expect(Math.abs(rise.movedPx)).toBeGreaterThanOrEqual(4);
     };
 
     const inspectStubBadge = (city: string, badgeText: string) =>
@@ -287,11 +306,98 @@ test.describe("Daily Flights board (phone geometry)", () => {
         airlines: ["CI"],
         transfers: 0,
       },
+      {
+        id: "tpe-cdg-steal",
+        origin: "TPE",
+        dest: "CDG",
+        region: "longhaul",
+        outDate: "2027-03-01",
+        inDate: "2027-03-10",
+        priceTwd: 142800,
+        discountPct: 99,
+        tag: "steal",
+        airlines: ["CI"],
+        transfers: 2,
+      },
     ],
   };
 
-  async function measureExpandedFareLinks(page: Page, expectedCount: number) {
-    const card = page.locator(".flight-card").first();
+  async function measureNarrowHeader(page: Page, city: string) {
+    await page.evaluate(() => document.fonts.ready);
+    const card = page.locator(".flight-card").filter({ hasText: city });
+    await expect(card).toBeVisible();
+
+    const inspect = () =>
+      card.evaluate((cardEl) => {
+        const stub = cardEl.querySelector(".flight-stub");
+        const cityEl = cardEl.querySelector(".flight-card-city");
+        const routeEl = cardEl.querySelector(".flight-card-route");
+        const carrierEl = cardEl.querySelector(".flight-card-carrier");
+        const stopsEl = cardEl.querySelector(".flight-card-stops");
+        const countEl = cardEl.querySelector(".flight-card-count");
+        if (
+          !(stub instanceof HTMLElement) ||
+          !(cityEl instanceof HTMLElement) ||
+          !(routeEl instanceof HTMLElement) ||
+          !(carrierEl instanceof HTMLElement) ||
+          !(stopsEl instanceof HTMLElement) ||
+          !(countEl instanceof HTMLElement)
+        ) {
+          throw new Error("Missing boarding-pass header elements");
+        }
+
+        const stubRect = stub.getBoundingClientRect();
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          !(
+            a.right <= b.left + 0.5 ||
+            b.right <= a.left + 0.5 ||
+            a.bottom <= b.top + 0.5 ||
+            b.bottom <= a.top + 0.5
+          );
+
+        const cityRect = cityEl.getBoundingClientRect();
+        const routeRect = routeEl.getBoundingClientRect();
+        const carrierRect = carrierEl.getBoundingClientRect();
+        const stopsRect = stopsEl.getBoundingClientRect();
+        const countRect = countEl.getBoundingClientRect();
+
+        const headerLines = [cityRect, routeRect, carrierRect, stopsRect, countRect].reduce<
+          number[]
+        >((centers, r) => {
+          const cy = (r.top + r.bottom) / 2;
+          if (!centers.some((c) => Math.abs(c - cy) <= 6)) centers.push(cy);
+          return centers;
+        }, []).length;
+
+        const mainRects = [cityRect, routeRect, carrierRect, stopsRect, countRect];
+        return {
+          cityWidth: Math.round(cityRect.width * 10) / 10,
+          carrierWidth: Math.round(carrierRect.width * 10) / 10,
+          carrierOverflow: getComputedStyle(carrierEl).textOverflow,
+          anyIntersectsStub: mainRects.some((r) => intersects(r, stubRect)),
+          anyRightPastStub: mainRects.some((r) => r.right > stubRect.left + 0.5),
+          line1SameRow: cityRect.top < routeRect.bottom && routeRect.top < cityRect.bottom,
+          line2SameRow:
+            carrierRect.top < stopsRect.bottom &&
+            stopsRect.top < carrierRect.bottom &&
+            carrierRect.top < countRect.bottom &&
+            countRect.top < carrierRect.bottom,
+          headerLines,
+          overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+
+    const closed = await inspect();
+    await card.getByRole("button").click();
+    await expect(card).toHaveAttribute("data-open", "true");
+    const open = await inspect();
+    await card.getByRole("button").click();
+    await expect(card).toHaveAttribute("data-open", "false");
+    return { closed, open };
+  }
+
+  async function measureExpandedFareLinks(page: Page, city: string, expectedCount: number) {
+    const card = page.locator(".flight-card").filter({ hasText: city });
     await card.getByRole("button").click();
     const links = card.locator("ul a[href]");
     await expect(links).toHaveCount(expectedCount);
@@ -381,9 +487,10 @@ test.describe("Daily Flights board (phone geometry)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
     await page.goto("/flights");
+    await expect(page.getByTestId("flights-count")).toHaveText("4 筆");
     await expect(page.getByRole("heading", { name: /濟州島/ })).toBeVisible();
 
-    for (const m of await measureExpandedFareLinks(page, 3)) {
+    for (const m of await measureExpandedFareLinks(page, "濟州島", 3)) {
       expect(m.lineCount).toBe(2);
       expect(m.dateIntersectsPill).toBe(false);
       expect(m.dateIntersectsPrice).toBe(false);
@@ -394,10 +501,22 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(m.overflowX).toBeLessThanOrEqual(0);
     }
 
+    const zhHeader390 = await measureNarrowHeader(page, "巴黎");
+    for (const state of [zhHeader390.closed, zhHeader390.open]) {
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.anyRightPastStub).toBe(false);
+      expect(state.cityWidth).toBeGreaterThan(0);
+      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.line1SameRow).toBe(true);
+      expect(state.line2SameRow).toBe(true);
+      expect(state.headerLines).toBe(2);
+      expect(state.overflowX).toBeLessThanOrEqual(0);
+    }
+
     await page.getByRole("button", { name: "切換為英文" }).click();
     await expect(page.getByRole("heading", { name: /Jeju/ })).toBeVisible();
 
-    for (const m of await measureExpandedFareLinks(page, 3)) {
+    for (const m of await measureExpandedFareLinks(page, "Jeju", 3)) {
       expect(m.lineCount).toBe(2);
       expect(m.dateIntersectsPill).toBe(false);
       expect(m.dateIntersectsPrice).toBe(false);
@@ -406,6 +525,50 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(m.priceIntersectsArrow).toBe(false);
       expect(m.detailBelowDate).toBe(true);
       expect(m.overflowX).toBeLessThanOrEqual(0);
+    }
+
+    const enHeader390 = await measureNarrowHeader(page, "Paris");
+    for (const state of [enHeader390.closed, enHeader390.open]) {
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.anyRightPastStub).toBe(false);
+      expect(state.cityWidth).toBeGreaterThan(0);
+      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.carrierOverflow).toBe("ellipsis");
+      expect(state.line1SameRow).toBe(true);
+      expect(state.line2SameRow).toBe(true);
+      expect(state.headerLines).toBe(2);
+      expect(state.overflowX).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("at 320px, a 6-digit 99% 2-stop header keeps city and carrier visible without intersecting the stub in zh and en", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
+    await page.goto("/flights");
+    await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
+
+    const zhHeader320 = await measureNarrowHeader(page, "巴黎");
+    for (const state of [zhHeader320.closed, zhHeader320.open]) {
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.anyRightPastStub).toBe(false);
+      expect(state.cityWidth).toBeGreaterThan(0);
+      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.overflowX).toBeLessThanOrEqual(0);
+    }
+
+    await page.getByRole("button", { name: "切換為英文" }).click();
+    await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+
+    const enHeader320 = await measureNarrowHeader(page, "Paris");
+    for (const state of [enHeader320.closed, enHeader320.open]) {
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.anyRightPastStub).toBe(false);
+      expect(state.cityWidth).toBeGreaterThan(0);
+      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.carrierOverflow).toBe("ellipsis");
+      expect(state.overflowX).toBeLessThanOrEqual(0);
     }
   });
 
@@ -422,9 +585,10 @@ test.describe("Daily Flights board (phone geometry)", () => {
     await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
     await page.goto("/flights");
     await expect(page.getByRole("navigation", { name: "底部導覽" })).toBeVisible();
+    await expect(page.getByTestId("flights-count")).toHaveText("4 筆");
     await expect(page.getByRole("heading", { name: /濟州島/ })).toBeVisible();
 
-    for (const m of await measureExpandedFareLinks(page, 3)) {
+    for (const m of await measureExpandedFareLinks(page, "濟州島", 3)) {
       expect(m.dateIntersectsPill).toBe(false);
       expect(m.dateIntersectsPrice).toBe(false);
       expect(m.pillIntersectsPrice).toBe(false);
@@ -432,6 +596,15 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(m.priceIntersectsArrow).toBe(false);
       expect(m.detailBelowDate).toBe(true);
       expect(m.overflowX).toBeLessThanOrEqual(0);
+    }
+
+    const signedInHeader320 = await measureNarrowHeader(page, "巴黎");
+    for (const state of [signedInHeader320.closed, signedInHeader320.open]) {
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.anyRightPastStub).toBe(false);
+      expect(state.cityWidth).toBeGreaterThan(0);
+      expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.overflowX).toBeLessThanOrEqual(0);
     }
   });
 });
