@@ -81,6 +81,85 @@ test.describe("Daily Flights board (desktop)", () => {
       nonstopOnly: "1",
     });
   });
+
+  test("the stub deal badge aligns on the chevron line, and card entrance plays per visit only", async ({
+    page,
+  }) => {
+    const cardAnimNames = () =>
+      page
+        .locator(".flight-card")
+        .first()
+        .evaluate((el) =>
+          el.getAnimations().map((a) => (a instanceof CSSAnimation ? a.animationName : "")),
+        );
+
+    // First load plays entrance animation
+    expect(await cardAnimNames()).toContain("flight-card-rise");
+
+    // Stub deal badge and chevron sit inside the stub with vertically overlapping boxes
+    const stubMetrics = await page
+      .locator(".flight-card")
+      .first()
+      .evaluate((card) => {
+        const stub = card.querySelector(".flight-stub");
+        const badge =
+          stub?.querySelector(".flight-stamp") ??
+          Array.from(stub?.querySelectorAll("span") ?? []).find(
+            (s) => s.querySelector(".flight-chev") === null && /省 \d+%/.test(s.textContent),
+          );
+        const chev = stub?.querySelector(".flight-chev");
+        if (
+          !(stub instanceof HTMLElement) ||
+          !(badge instanceof HTMLElement) ||
+          !(chev instanceof SVGElement)
+        ) {
+          throw new Error("Missing stub, deal badge, or chevron");
+        }
+        const stubRect = stub.getBoundingClientRect();
+        const badgeRect = badge.getBoundingClientRect();
+        const chevRect = chev.getBoundingClientRect();
+        return {
+          badgeInsideStub:
+            badgeRect.left >= stubRect.left - 1 &&
+            badgeRect.right <= stubRect.right + 1 &&
+            badgeRect.top >= stubRect.top - 1 &&
+            badgeRect.bottom <= stubRect.bottom + 1,
+          chevInsideStub:
+            chevRect.left >= stubRect.left - 1 &&
+            chevRect.right <= stubRect.right + 1 &&
+            chevRect.top >= stubRect.top - 1 &&
+            chevRect.bottom <= stubRect.bottom + 1,
+          verticalOverlap: badgeRect.top < chevRect.bottom && chevRect.top < badgeRect.bottom,
+          badgeLeftOfChev: badgeRect.right <= chevRect.left + 1,
+        };
+      });
+    expect(stubMetrics).toEqual({
+      badgeInsideStub: true,
+      chevInsideStub: true,
+      verticalOverlap: true,
+      badgeLeftOfChev: true,
+    });
+
+    // Switching locale keeps entrance suppressed within the same /flights visit
+    await page.getByRole("button", { name: "切換為英文" }).click();
+    await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
+    expect(await cardAnimNames()).not.toContain("flight-card-rise");
+
+    // Navigating away to / and returning to /flights replays the entrance
+    await page.getByRole("link", { name: "Sprout" }).click();
+    await expect(page.getByRole("link", { name: "See all deals" })).toBeVisible();
+    await page.getByRole("link", { name: "See all deals" }).click();
+    await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
+    expect(await cardAnimNames()).toContain("flight-card-rise");
+
+    // Changing a filter inside the visit stops the entrance from replaying
+    await page.getByRole("button", { name: /Filters/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /Direct only/ }).click();
+    await dialog.getByRole("button", { name: /Show \d+ deals?/ }).click();
+    await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
+    expect(await cardAnimNames()).not.toContain("flight-card-rise");
+  });
 });
 
 test.describe("Daily Flights board (phone geometry)", () => {

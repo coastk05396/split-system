@@ -127,10 +127,10 @@ describe("daily flights page", () => {
   it("shows the v3 title block: highlighted 去哪, amber BETA, and the refresh note", async () => {
     setup();
     await screen.findAllByRole("heading", { level: 2 });
-    const heading = screen.getByRole("heading", { level: 1, name: "今天想飛去哪？" });
+    const banner = screen.getByRole("banner");
+    const heading = within(banner).getByRole("heading", { level: 1, name: "今天想飛去哪？" });
     expect(within(heading).getByText("去哪")).toBeVisible();
-    const header = heading.parentElement as HTMLElement;
-    expect(within(header).getByText("BETA")).toBeVisible();
+    expect(within(banner).getByText("BETA")).toBeVisible();
     expect(screen.getByText("每天 08:00 更新")).toBeVisible();
     expect(screen.getByText("價格僅供參考，實際以訂票頁為準")).toBeVisible();
     expect(screen.queryByText(/低價機票/)).toBeNull();
@@ -473,34 +473,28 @@ describe("daily flights page", () => {
     ).toEqual(["全部", "桃園 TPE"]);
   });
 
-  const flameIn = (el: HTMLElement) => el.querySelector("svg.lucide-flame");
-
   it.each([
-    [14, null],
-    [15, "text"],
-    [29, "text"],
-    [30, "stamp"],
-    [70, "stamp"],
-  ] as const)("draws a %i%% discount as %s on the card stub", async (pct, kind) => {
-    const { api } = setup();
-    setItems(api, [fare("d", { dest: "NRT", priceTwd: 3000, discountPct: pct })]);
-    await screen.findAllByRole("heading", { level: 2 });
-    const card = cityHeadings()[0] as HTMLElement;
-    if (kind === null) {
-      expect(card).not.toHaveTextContent(/省|%/);
-      return;
-    }
-    const badge = within(card).getByText(`省 ${String(pct)}%`);
-    if (kind === "stamp") {
-      expect(flameIn(badge)).not.toBeNull();
-    } else {
-      expect(flameIn(card)).toBeNull();
-    }
-    // Badge sits on the chevron's line inside the stub
-    expect(badge.parentElement?.querySelector("svg.lucide-chevron-down")).not.toBeNull();
-  });
+    [14, false],
+    [15, true],
+    [29, true],
+    [30, true],
+    [70, true],
+  ] as const)(
+    "renders a Deal Signal on the card stub from 15%% (%i%% -> %s)",
+    async (pct, visible) => {
+      const { api } = setup();
+      setItems(api, [fare("d", { dest: "NRT", priceTwd: 3000, discountPct: pct })]);
+      await screen.findAllByRole("heading", { level: 2 });
+      const cardToggle = within(cityHeadings()[0] as HTMLElement).getByRole("button");
+      if (!visible) {
+        expect(cardToggle).not.toHaveTextContent(/省|%/);
+        return;
+      }
+      expect(within(cardToggle).getByText(`省 ${String(pct)}%`)).toBeVisible();
+    },
+  );
 
-  it("applies the 15/30 thresholds on expanded rows too", async () => {
+  it("applies the 15% threshold on expanded rows too", async () => {
     const user = userEvent.setup();
     const { api } = setup();
     setItems(
@@ -517,14 +511,10 @@ describe("daily flights page", () => {
     await screen.findAllByRole("heading", { level: 2 });
     await user.click(within(cityHeadings()[0] as HTMLElement).getByRole("button"));
     const rows = rowsOf(cityHeadings()[0] as HTMLElement);
-    const badge = (row: HTMLElement | undefined, pct: number) =>
-      within(row as HTMLElement).queryByText(`省 ${String(pct)}%`);
-    expect(flameIn(badge(rows[0], 70) as HTMLElement)).not.toBeNull();
-    expect(flameIn(badge(rows[1], 30) as HTMLElement)).not.toBeNull();
-    expect(badge(rows[2], 29)).not.toBeNull();
-    expect(flameIn(rows[2] as HTMLElement)).toBeNull();
-    expect(badge(rows[3], 15)).not.toBeNull();
-    expect(flameIn(rows[3] as HTMLElement)).toBeNull();
+    expect(within(rows[0] as HTMLElement).getByText("省 70%")).toBeVisible();
+    expect(within(rows[1] as HTMLElement).getByText("省 30%")).toBeVisible();
+    expect(within(rows[2] as HTMLElement).getByText("省 29%")).toBeVisible();
+    expect(within(rows[3] as HTMLElement).getByText("省 15%")).toBeVisible();
     expect(rows[4]).not.toHaveTextContent("省");
   });
 
@@ -643,10 +633,14 @@ describe("daily flights page", () => {
     await screen.findAllByRole("heading", { level: 2 });
     await user.click(screen.getByRole("button", { name: "切換為英文" }));
 
-    const title = await screen.findByRole("heading", { level: 1, name: "Where to fly today?" });
+    const banner = screen.getByRole("banner");
+    const title = await within(banner).findByRole("heading", {
+      level: 1,
+      name: "Where to fly today?",
+    });
     await screen.findAllByRole("heading", { level: 2 });
     expect(within(title).getByText("fly")).toBeVisible();
-    expect(within(title.parentElement as HTMLElement).getByText("BETA")).toBeVisible();
+    expect(within(banner).getByText("BETA")).toBeVisible();
     expect(screen.getByText("Updated daily at 8 AM")).toBeVisible();
     expect(
       screen.getByText("Prices are for reference; the booking page shows the final price"),

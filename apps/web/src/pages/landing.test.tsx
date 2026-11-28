@@ -117,9 +117,9 @@ describe("public landing route", () => {
     const seoulToggle = within(board).getByRole("button", { name: /首爾/ });
 
     const stealBadge = within(tokyoToggle).getByText("省 35%");
-    expect(stealBadge.querySelector("svg.lucide-flame")).not.toBeNull();
+    expect(stealBadge).toBeVisible();
     const belowBadge = within(osakaToggle).getByText("省 20%");
-    expect(belowBadge.querySelector("svg.lucide-flame")).toBeNull();
+    expect(belowBadge).toBeVisible();
     expect(within(seoulToggle).queryByText(/省/)).toBeNull();
   });
 
