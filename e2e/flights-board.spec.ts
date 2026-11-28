@@ -83,102 +83,195 @@ test.describe("Daily Flights board (desktop)", () => {
   });
 });
 
-test.describe("Daily Flights board (phone 390px)", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+test.describe("Daily Flights board (phone geometry)", () => {
+  const PHONE_BOARD = {
+    date: "2026-11-26",
+    updatedAt: "2026-11-26T00:00:00Z",
+    items: [
+      {
+        id: "khh-cju",
+        origin: "KHH",
+        dest: "CJU",
+        region: "kr",
+        outDate: "2026-12-05",
+        inDate: "2026-12-12",
+        priceTwd: 4308,
+        discountPct: 31,
+        tag: "steal",
+        airlines: ["IT", "SQ"],
+        transfers: 0,
+      },
+      {
+        id: "tpe-cju",
+        origin: "TPE",
+        dest: "CJU",
+        region: "kr",
+        outDate: "2027-01-07",
+        inDate: "2027-01-13",
+        priceTwd: 5100,
+        discountPct: 18,
+        tag: "below_market",
+        airlines: ["TW"],
+        transfers: 1,
+      },
+      {
+        id: "tpe-cju-plain",
+        origin: "TPE",
+        dest: "CJU",
+        region: "kr",
+        outDate: "2027-02-01",
+        inDate: "2027-02-07",
+        priceTwd: 16400,
+        discountPct: 0,
+        tag: "normal",
+        airlines: ["CI"],
+        transfers: 0,
+      },
+    ],
+  };
 
-  test("keeps each expanded fare to two lines in Chinese and English", async ({ page }) => {
-    const phoneBoard = {
-      date: "2026-11-26",
-      updatedAt: "2026-11-26T00:00:00Z",
-      items: [
-        {
-          id: "khh-cju",
-          origin: "KHH",
-          dest: "CJU",
-          region: "kr",
-          outDate: "2026-12-05",
-          inDate: "2026-12-12",
-          priceTwd: 4308,
-          discountPct: 31,
-          tag: "steal",
-          airlines: ["IT", "SQ"],
-          transfers: 0,
-        },
-        {
-          id: "tpe-cju",
-          origin: "TPE",
-          dest: "CJU",
-          region: "kr",
-          outDate: "2027-01-07",
-          inDate: "2027-01-13",
-          priceTwd: 5100,
-          discountPct: 18,
-          tag: "below_market",
-          airlines: ["TW"],
-          transfers: 1,
-        },
-      ],
-    };
-    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: phoneBoard }));
+  async function measureExpandedFareLinks(page: Page, expectedCount: number) {
+    const card = page.locator(".flight-card").first();
+    await card.getByRole("button").click();
+    const links = card.locator("ul a[href]");
+    await expect(links).toHaveCount(expectedCount);
+
+    const results: Array<{
+      lineCount: number;
+      dateIntersectsPill: boolean;
+      dateIntersectsPrice: boolean;
+      pillIntersectsPrice: boolean;
+      detailIntersectsPrice: boolean;
+      priceIntersectsArrow: boolean;
+      detailBelowDate: boolean;
+      overflowX: number;
+    }> = [];
+
+    for (let i = 0; i < expectedCount; i++) {
+      const m = await links.nth(i).evaluate((anchor) => {
+        const lineCenters: number[] = [];
+        const walker = document.createTreeWalker(anchor, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node !== null) {
+          if (node.textContent && node.textContent.trim().length > 0) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of Array.from(range.getClientRects())) {
+              if (rect.width === 0 || rect.height === 0) continue;
+              const cy = (rect.top + rect.bottom) / 2;
+              if (!lineCenters.some((c) => Math.abs(c - cy) <= 6)) {
+                lineCenters.push(cy);
+              }
+            }
+          }
+          node = walker.nextNode();
+        }
+
+        const intersects = (a: DOMRect, b: DOMRect) =>
+          !(
+            a.right <= b.left + 0.5 ||
+            b.right <= a.left + 0.5 ||
+            a.bottom <= b.top + 0.5 ||
+            b.bottom <= a.top + 0.5
+          );
+
+        const dateLine = anchor.querySelector(".fare-row-date");
+        const detailLine = anchor.querySelector(".fare-row-detail");
+        const arrowEl = anchor.querySelector(".flight-go");
+        const priceBlock = anchor.children.item(1);
+        const dateTextSpan = dateLine?.children.item(0);
+        const stopPillSpan = dateLine?.children.item(1);
+        if (
+          !(dateLine instanceof HTMLElement) ||
+          !(detailLine instanceof HTMLElement) ||
+          !(arrowEl instanceof HTMLElement) ||
+          !(priceBlock instanceof HTMLElement) ||
+          !(dateTextSpan instanceof HTMLElement) ||
+          !(stopPillSpan instanceof HTMLElement)
+        ) {
+          throw new Error("Unexpected expanded fare link structure");
+        }
+
+        const dateRect = dateTextSpan.getBoundingClientRect();
+        const pillRect = stopPillSpan.getBoundingClientRect();
+        const detailRect = detailLine.getBoundingClientRect();
+        const priceRect = priceBlock.getBoundingClientRect();
+        const arrowRect = arrowEl.getBoundingClientRect();
+        const dateGroupBottom = Math.max(dateRect.bottom, pillRect.bottom);
+
+        return {
+          lineCount: lineCenters.length,
+          dateIntersectsPill: intersects(dateRect, pillRect),
+          dateIntersectsPrice: intersects(dateRect, priceRect),
+          pillIntersectsPrice: intersects(pillRect, priceRect),
+          detailIntersectsPrice: intersects(detailRect, priceRect),
+          priceIntersectsArrow: intersects(priceRect, arrowRect),
+          detailBelowDate: detailRect.top >= dateGroupBottom - 1,
+          overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      results.push(m);
+    }
+    return results;
+  }
+
+  test("at 390px, all text in every expanded fare link forms 2 lines with no overlaps in Chinese and English", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
     await page.goto("/flights");
     await expect(page.getByRole("heading", { name: /濟州島/ })).toBeVisible();
 
-    const assertTwoLineFares = async () => {
-      const card = page.locator(".flight-card").first();
-      await card.getByRole("button").click();
-      const dateLines = card.locator(".fare-row-date");
-      const detailLines = card.locator(".fare-row-detail");
-      await expect(dateLines).toHaveCount(2);
-      await expect(detailLines).toHaveCount(2);
+    for (const m of await measureExpandedFareLinks(page, 3)) {
+      expect(m.lineCount).toBe(2);
+      expect(m.dateIntersectsPill).toBe(false);
+      expect(m.dateIntersectsPrice).toBe(false);
+      expect(m.pillIntersectsPrice).toBe(false);
+      expect(m.detailIntersectsPrice).toBe(false);
+      expect(m.priceIntersectsArrow).toBe(false);
+      expect(m.detailBelowDate).toBe(true);
+      expect(m.overflowX).toBeLessThanOrEqual(0);
+    }
 
-      const count = await dateLines.count();
-      for (let i = 0; i < count; i++) {
-        const geometry = await dateLines.nth(i).evaluate((dateEl, detailIdx) => {
-          const cardEl = dateEl.closest(".flight-card");
-          const detailEl = cardEl?.querySelectorAll(".fare-row-detail").item(detailIdx);
-          if (!(detailEl instanceof HTMLElement)) {
-            throw new Error("Missing matching detail row");
-          }
-          const visualLineCount = (el: Element) => {
-            const lineTops: number[] = [];
-            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-            let node = walker.nextNode();
-            while (node !== null) {
-              if (node.textContent && node.textContent.trim().length > 0) {
-                const range = document.createRange();
-                range.selectNodeContents(node);
-                for (const rect of Array.from(range.getClientRects())) {
-                  if (rect.width === 0 || rect.height === 0) continue;
-                  if (!lineTops.some((t) => Math.abs(t - rect.top) <= 6)) {
-                    lineTops.push(rect.top);
-                  }
-                }
-              }
-              node = walker.nextNode();
-            }
-            return lineTops.length;
-          };
-          const dateRect = dateEl.getBoundingClientRect();
-          const detailRect = detailEl.getBoundingClientRect();
-          return {
-            dateLineCount: visualLineCount(dateEl),
-            detailLineCount: visualLineCount(detailEl),
-            dateBottom: dateRect.bottom,
-            detailTop: detailRect.top,
-            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          };
-        }, i);
-
-        expect(geometry.dateLineCount).toBe(1);
-        expect(geometry.detailLineCount).toBe(1);
-        expect(geometry.detailTop).toBeGreaterThanOrEqual(geometry.dateBottom - 1);
-        expect(geometry.overflowX).toBeLessThanOrEqual(0);
-      }
-    };
-
-    await assertTwoLineFares();
     await page.getByRole("button", { name: "切換為英文" }).click();
     await expect(page.getByRole("heading", { name: /Jeju/ })).toBeVisible();
-    await assertTwoLineFares();
+
+    for (const m of await measureExpandedFareLinks(page, 3)) {
+      expect(m.lineCount).toBe(2);
+      expect(m.dateIntersectsPill).toBe(false);
+      expect(m.dateIntersectsPrice).toBe(false);
+      expect(m.pillIntersectsPrice).toBe(false);
+      expect(m.detailIntersectsPrice).toBe(false);
+      expect(m.priceIntersectsArrow).toBe(false);
+      expect(m.detailBelowDate).toBe(true);
+      expect(m.overflowX).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("at 320px signed in, date and stop pill never intersect the price block", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/sign-in");
+    const testForm = page.locator('form[aria-label="測試登入（僅限本機）"]');
+    await testForm.getByLabel("顯示名稱").fill("小宇");
+    await testForm.getByRole("button", { name: "測試登入" }).click();
+    await expect(page.getByRole("heading", { name: /小宇/ })).toBeVisible();
+
+    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
+    await page.goto("/flights");
+    await expect(page.getByRole("navigation", { name: "底部導覽" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /濟州島/ })).toBeVisible();
+
+    for (const m of await measureExpandedFareLinks(page, 3)) {
+      expect(m.dateIntersectsPill).toBe(false);
+      expect(m.dateIntersectsPrice).toBe(false);
+      expect(m.pillIntersectsPrice).toBe(false);
+      expect(m.detailIntersectsPrice).toBe(false);
+      expect(m.priceIntersectsArrow).toBe(false);
+      expect(m.detailBelowDate).toBe(true);
+      expect(m.overflowX).toBeLessThanOrEqual(0);
+    }
   });
 });

@@ -1505,6 +1505,9 @@ body::before {
 .flight-chev {
   transition: transform 260ms var(--ease-out);
 }
+.flight-card[data-open="true"] .flight-chev {
+  transform: rotate(180deg);
+}
 .flight-panel {
   transition: grid-template-rows 240ms var(--ease-out);
 }

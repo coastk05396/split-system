@@ -302,7 +302,7 @@ export function CityFlightCard({
               <ChevronDown
                 aria-hidden="true"
                 strokeWidth={2.2}
-                className={`flight-chev size-[18px] shrink-0 text-fl-muted ${open ? "rotate-180" : ""}`}
+                className="flight-chev size-[18px] shrink-0 text-fl-muted"
               />
             </span>
           </span>
@@ -364,10 +364,10 @@ export function CityFlightCard({
                     lang={lang}
                     affiliate={affiliate}
                     tabIndex={open ? 0 : -1}
-                    className="flight-row grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_32px] items-center gap-3 py-3 pr-3.5 pl-4 text-fl-ink no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
+                    className="flight-row grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_32px] items-start gap-2.5 py-3 pr-3 pl-3.5 text-fl-ink no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green sm:gap-3 sm:pr-3.5 sm:pl-4"
                   >
                     <span className="flex min-w-0 flex-col gap-[5px]">
-                      <span className="fare-row-date flex min-w-0 flex-nowrap items-center gap-2">
+                      <span className="fare-row-date flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-fl-mono text-[14px] leading-[18px] font-semibold tracking-[0.02em] whitespace-nowrap text-fl-ink">
                           {formatFareDates(fare.outDate, fare.inDate)}
                         </span>
@@ -395,7 +395,7 @@ export function CityFlightCard({
                     </span>
                     <span
                       aria-hidden="true"
-                      className="flight-go flex size-8 shrink-0 items-center justify-center rounded-full border border-[#c9dad1] text-fl-ink"
+                      className="flight-go flex size-8 shrink-0 items-center justify-center self-center rounded-full border border-[#c9dad1] text-fl-ink"
                     >
                       <ArrowUpRight className="size-3.5" strokeWidth={2.2} />
                     </span>

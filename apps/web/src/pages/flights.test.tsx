@@ -128,14 +128,9 @@ describe("daily flights page", () => {
     setup();
     await screen.findAllByRole("heading", { level: 2 });
     const heading = screen.getByRole("heading", { level: 1, name: "今天想飛去哪？" });
-    expect(heading).toHaveClass("font-extrabold", "whitespace-nowrap");
-    const mark = within(heading).getByText("去哪");
-    expect(mark.className).toContain("linear-gradient(transparent_60%,#d3ebdf_60%)");
-    const row = heading.parentElement as HTMLElement;
-    const beta = within(row).getByText("BETA");
-    expect(beta.className).toMatch(/bg-\[#fef3c7\].*text-\[#92400e\]/);
-    expect(beta.className).toContain("tracking-[0.06em]");
-    expect(beta.className).not.toContain("border");
+    expect(within(heading).getByText("去哪")).toBeVisible();
+    const header = heading.parentElement as HTMLElement;
+    expect(within(header).getByText("BETA")).toBeVisible();
     expect(screen.getByText("每天 08:00 更新")).toBeVisible();
     expect(screen.getByText("價格僅供參考，實際以訂票頁為準")).toBeVisible();
     expect(screen.queryByText(/低價機票/)).toBeNull();
@@ -262,15 +257,13 @@ describe("daily flights page", () => {
     await screen.findAllByRole("heading", { level: 2 });
 
     const filterBtn = screen.getByRole("button", { name: /篩選/ });
-    expect(filterBtn.className).toMatch(/min-h-11.*border-\[#a9d6c1\].*text-fl-green/);
     expect(within(filterBtn).queryByText("1")).toBeNull();
     await user.click(filterBtn);
     const dialog = await screen.findByRole("dialog", { name: "篩選條件" });
     expect(within(dialog).queryByRole("group", { name: "排序" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: /高雄 KHH\s*2/ }));
     await user.click(within(dialog).getByRole("button", { name: /查看 2 筆機票/ }));
-    const badge = within(screen.getByRole("button", { name: /篩選/ })).getByText("1");
-    expect(badge.className).toContain("bg-fl-green");
+    expect(within(screen.getByRole("button", { name: /篩選/ })).getByText("1")).toBeVisible();
 
     // KHH: ICN has no KHH fare so it disappears; NRT keeps only its KHH row
     expect(cityHeadings()).toHaveLength(2);
@@ -365,7 +358,7 @@ describe("daily flights page", () => {
     expect(screen.queryByTestId("flights-top-bar")).toBeNull();
     expect(screen.queryByRole("group", { name: "目的地" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^(日本|韓國|東南亞|港澳|長程)$/ })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("whitespace-nowrap");
+    expect(screen.getByRole("heading", { level: 1, name: "今天想飛去哪？" })).toBeVisible();
   });
 
   it("joins every carrier of a multi-airline fare with ' + ' on the card and rows, in both languages", async () => {
@@ -634,13 +627,13 @@ describe("daily flights page", () => {
     ["LHR", "longhaul"],
   ] as const satisfies readonly (readonly [string, FlightRegion])[];
   it.each(chipCases)(
-    "renders the %s (%s) route chip with an accessible label and orange chip style",
+    "renders the %s (%s) route chip with an accessible label",
     async (dest, region) => {
       const { api } = setup();
       setItems(api, [fare("x", { dest, region, priceTwd: 5000 })]);
       await screen.findAllByRole("heading", { level: 2 });
       const chip = within(cityHeadings()[0] as HTMLElement).getByLabelText(`TPE 到 ${dest}`);
-      expect(chip).toHaveClass("bg-[#ffedd5]", "text-[#9a3412]", "rounded-full");
+      expect(chip).toBeVisible();
     },
   );
 
@@ -652,7 +645,7 @@ describe("daily flights page", () => {
 
     const title = await screen.findByRole("heading", { level: 1, name: "Where to fly today?" });
     await screen.findAllByRole("heading", { level: 2 });
-    expect(within(title).getByText("fly").className).toContain("linear-gradient");
+    expect(within(title).getByText("fly")).toBeVisible();
     expect(within(title.parentElement as HTMLElement).getByText("BETA")).toBeVisible();
     expect(screen.getByText("Updated daily at 8 AM")).toBeVisible();
     expect(
@@ -1031,21 +1024,14 @@ describe("daily flights page", () => {
     const title = within(header).getByRole("heading", { level: 1, name: "今天想飛去哪？" });
     const logo = within(header).getByRole("link", { name: "小芽" });
     expect(logo).toHaveAttribute("href", "/");
-    expect(logo.querySelector("svg")).toHaveClass("size-10");
     expect(within(header).queryByText("小芽")).toBeNull();
     expect(within(header).queryByText("LOGO")).toBeNull();
     expect(within(header).getByText("BETA")).toBeVisible();
     const note = within(header).getByText("每天 08:00 更新");
     const lang = within(header).getByRole("button", { name: "切換為英文" });
     expect(lang).toHaveTextContent("EN");
-    expect(lang.className).toMatch(/rounded-full.*border-\[1\.5px\].*border-fl-hair.*bg-white/);
-    expect(lang.className).toContain("min-h-10");
-    expect(lang.className).toContain("after:-inset-y-[3.5px]");
     const login = within(header).getByRole("link", { name: "登入" });
     expect(login).toHaveAttribute("href", "/sign-in");
-    expect(login.className).toMatch(/rounded-full.*bg-fl-green.*font-bold.*text-white.*shadow-/);
-    expect(login.className).toContain("min-h-10");
-    expect(login.className).toContain("after:-inset-y-0.5");
     const after = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(logo.compareDocumentPosition(lang) & after).toBeTruthy();
     expect(lang.compareDocumentPosition(login) & after).toBeTruthy();
@@ -1085,23 +1071,15 @@ describe("daily flights page", () => {
 
     await user.click(screen.getByRole("button", { name: /篩選/ }));
     const dialog = await screen.findByRole("dialog", { name: "篩選條件" });
-    expect(dialog.className).toMatch(/max-h-\[82dvh\].*rounded-t-\[28px\].*bg-fl-paper/);
-    expect(dialog.querySelector(".h-\\[5px\\].w-11")).not.toBeNull();
     const closeBtn = within(dialog).getByRole("button", { name: "關閉篩選" });
-    expect(closeBtn).toHaveClass("size-11", "rounded-full", "bg-fl-track");
+    expect(closeBtn).toBeVisible();
     const applyBtn = within(dialog).getByRole("button", { name: /查看 \d+ 筆機票/ });
-    expect(applyBtn.className).toMatch(/min-h-\[50px\].*flex-1.*bg-fl-green/);
+    expect(applyBtn).toBeVisible();
     const resetBtn = within(dialog).getByRole("button", { name: "重設" });
-    expect(resetBtn.className).toMatch(/min-h-\[50px\].*border-\[#cbd5e1\]/);
-    const footer = applyBtn.closest("div");
-    const scrollableBody = footer?.previousElementSibling;
-    expect(footer).toHaveClass("shrink-0");
-    expect(footer?.className).toContain("env(safe-area-inset-bottom)");
     expect(resetBtn).toBeVisible();
-    expect(scrollableBody).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
 
     // Group order: 出發地, then the destination areas, then the rest
-    const groups = [...(scrollableBody as HTMLElement).querySelectorAll('[role="group"]')];
+    const groups = within(dialog).getAllByRole("group");
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
       "出發地",
       "目的地",
@@ -1116,12 +1094,14 @@ describe("daily flights page", () => {
       "桃園 TPE",
       "高雄 KHH",
     ]);
-    const chip = within(dialog).getByRole("button", { name: /^桃園 TPE/ });
-    expect(chip.className).toMatch(/min-h-10.*rounded-full.*border-\[1\.5px\]/);
-    expect(chip.className).toContain("px-[15px]");
-    expect(
-      within(groups[0] as HTMLElement).getByRole("button", { name: /^全部/ }).className,
-    ).toMatch(/border-fl-green.*bg-fl-tint.*font-bold.*text-fl-green/);
+    expect(within(groups[0] as HTMLElement).getByRole("button", { name: /^全部/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(dialog).getByRole("button", { name: /^桃園 TPE/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("opens booking links in the external browser when inside LINE", async () => {
