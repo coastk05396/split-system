@@ -2960,7 +2960,9 @@ export function getDefaultDailyFlights(
           : seed.offsetDays
         : addDays(referenceDateIso, seed.offsetDays);
     const inDate = addDays(outDate, seed.stayDays);
-    const { discountPct, tag } = computeDealSignal(seed.priceTwd, meta.baselineTwd ?? 0);
+    // Sample fallback fares have no typical-low Baseline (ADR 0018), so they carry no Deal Signal.
+    const discountPct = 0;
+    const tag = "normal" as const;
 
     return [
       {

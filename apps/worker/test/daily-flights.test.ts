@@ -1031,11 +1031,15 @@ describe("daily flights API", () => {
     expect(body.items.map((i) => i.id)).toEqual(["a"]);
   });
 
-  it("serves curated fallback deals when D1 has no digest", async () => {
+  it("serves curated fallback deals without a Deal Signal when D1 has no digest", async () => {
     const res = await setupApp().request("https://split.test/api/v1/flights/daily", {}, env);
     const body = await res.json<DailyFlightsResponse>();
     expect(body.isFallback).toBe(true);
     expect(body.items.length).toBeGreaterThanOrEqual(15);
+    for (const item of body.items) {
+      expect(item.discountPct).toBe(0);
+      expect(item.tag).toBe("normal");
+    }
   });
 
   it("chunks digests of 20+ rows across consecutive days without primary-key collisions", async () => {

@@ -57,18 +57,70 @@ describe("public landing route", () => {
     expect(within(board).getByText("BETA").className).toContain("bg-[#fef3c7]");
     expect(within(board).getByText("每天 08:00 更新")).toBeVisible();
     expect(board.textContent).not.toMatch(/•/);
-    // Same threshold as /flights: stamp with flame from 30%, plain text 15-29%, nothing below 15%
-    const pcts = (nodes: Element[]) =>
-      nodes.map((n) => Number(/\d+/.exec(n.textContent)?.[0] ?? 0));
-    const labels = [...board.querySelectorAll("span")].filter((n) =>
-      /^省 \d+%$/.test(n.textContent),
-    );
-    const stamps = labels.filter((n) => n.querySelector("svg.lucide-flame") !== null);
-    expect(pcts(stamps).every((pct) => pct >= 30)).toBe(true);
-    expect(
-      pcts(labels.filter((n) => !stamps.includes(n))).every((pct) => pct >= 15 && pct < 30),
-    ).toBe(true);
+    // Default fallback fares carry no typical-low Baseline and therefore render no Deal Signal
+    expect(within(board).queryByText(/省 \d+%/)).toBeNull();
     expect(api.dailyFlights).toBeDefined();
+  });
+
+  it("renders v3 Deal Signal tiers on /landing when live deals carry discounts", async () => {
+    const { api } = renderApp({ path: "/landing" });
+    api.dailyFlights = {
+      date: "2026-11-16",
+      updatedAt: "2026-11-16T00:00:00.000Z",
+      isFallback: false,
+      items: [
+        {
+          id: "steal-1",
+          origin: "TPE",
+          dest: "NRT",
+          region: "jp",
+          outDate: "2026-12-01",
+          inDate: "2026-12-05",
+          priceTwd: 5000,
+          discountPct: 35,
+          tag: "steal",
+          airlines: ["MM"],
+          transfers: 0,
+        },
+        {
+          id: "below-1",
+          origin: "TPE",
+          dest: "KIX",
+          region: "jp",
+          outDate: "2026-12-03",
+          inDate: "2026-12-07",
+          priceTwd: 6200,
+          discountPct: 20,
+          tag: "below_market",
+          airlines: ["IT"],
+          transfers: 0,
+        },
+        {
+          id: "normal-1",
+          origin: "TPE",
+          dest: "ICN",
+          region: "kr",
+          outDate: "2026-12-10",
+          inDate: "2026-12-14",
+          priceTwd: 7100,
+          discountPct: 12,
+          tag: "normal",
+          airlines: ["KE"],
+          transfers: 0,
+        },
+      ],
+    };
+
+    const board = await screen.findByRole("region", { name: "今日浮動特價機票" });
+    const tokyoToggle = await within(board).findByRole("button", { name: /東京/ });
+    const osakaToggle = within(board).getByRole("button", { name: /大阪/ });
+    const seoulToggle = within(board).getByRole("button", { name: /首爾/ });
+
+    const stealBadge = within(tokyoToggle).getByText("省 35%");
+    expect(stealBadge.querySelector("svg.lucide-flame")).not.toBeNull();
+    const belowBadge = within(osakaToggle).getByText("省 20%");
+    expect(belowBadge.querySelector("svg.lucide-flame")).toBeNull();
+    expect(within(seoulToggle).queryByText(/省/)).toBeNull();
   });
 
   it("lets visitors filter live floating deals and toggle to English on the landing page", async () => {

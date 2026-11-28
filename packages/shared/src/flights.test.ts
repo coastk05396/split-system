@@ -176,12 +176,12 @@ describe("flights domain helpers", () => {
     expect(withoutSub3.searchParams.has("trip_sub3")).toBe(false);
   });
 
-  it("scores the curated fallback board against each destination's static baseline", () => {
+  it("gives the curated fallback board no Deal Signal (discountPct 0 / normal)", () => {
     const sample = getDefaultDailyFlights("2026-11-16");
     expect(sample.length).toBeGreaterThan(0);
     for (const item of sample) {
-      const baseline = getDestinationMeta(item.dest)?.baselineTwd ?? 0;
-      expect(item.discountPct).toBe(computeDealSignal(item.priceTwd, baseline).discountPct);
+      expect(item.discountPct).toBe(0);
+      expect(item.tag).toBe("normal");
     }
   });
 
