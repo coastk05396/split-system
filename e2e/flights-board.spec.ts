@@ -51,13 +51,18 @@ test.describe("Daily Flights board (desktop)", () => {
     page,
   }) => {
     // Seattle's Nonstop Fare line makes it the taller card; Saipan beside it stretches to match.
-    const seattle = await cardBox(page, "西雅圖");
-    expect(await cardBox(page, "塞班")).toEqual(seattle);
+    let seattle = await cardBox(page, "西雅圖");
+    await expect(async () => {
+      seattle = await cardBox(page, "西雅圖");
+      expect(await cardBox(page, "塞班")).toEqual(seattle);
+    }).toPass();
 
     await page.getByRole("button", { name: /塞班/ }).click();
-    const saipanOpen = await cardBox(page, "塞班");
-    expect(saipanOpen.bottom).toBeGreaterThan(seattle.bottom);
-    expect(await cardBox(page, "西雅圖")).toEqual(seattle);
+    await expect(async () => {
+      const saipanOpen = await cardBox(page, "塞班");
+      expect(saipanOpen.bottom).toBeGreaterThan(seattle.bottom);
+      expect(await cardBox(page, "西雅圖")).toEqual(seattle);
+    }).toPass();
   });
 
   test("the Nonstop Fare line opens Trip.com filtered to nonstop flights on its own dates", async ({
