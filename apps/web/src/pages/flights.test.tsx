@@ -1018,13 +1018,13 @@ describe("daily flights page", () => {
     expect(within(screen.getByRole("button", { name: /篩選/ })).queryByText("1")).toBeNull();
   });
 
-  it("lays out the signed-out header as logo + title + BETA, then the note with EN and 登入, and localizes filter sheet Close", async () => {
+  it("lays out the signed-out header as a top bar (logo + EN + 登入), then title + BETA, then the refresh note, and localizes filter sheet Close", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/flights" });
 
     const header = await screen.findByRole("banner");
     expect(within(header).queryByRole("link", { name: /低價機票/ })).toBeNull();
-    // Row 1: 40px mascot link (name is its aria-label, not visible text) + title + BETA
+    // Row 1: 40px mascot link left; EN and 登入 right
     const title = within(header).getByRole("heading", { level: 1, name: "今天想飛去哪？" });
     const logo = within(header).getByRole("link", { name: "小芽" });
     expect(logo).toHaveAttribute("href", "/");
@@ -1032,7 +1032,6 @@ describe("daily flights page", () => {
     expect(within(header).queryByText("小芽")).toBeNull();
     expect(within(header).queryByText("LOGO")).toBeNull();
     expect(within(header).getByText("BETA")).toBeVisible();
-    // Row 2: update note left, EN and 登入 right
     const note = within(header).getByText("每天 08:00 更新");
     const lang = within(header).getByRole("button", { name: "切換為英文" });
     expect(lang).toHaveTextContent("EN");
@@ -1045,9 +1044,10 @@ describe("daily flights page", () => {
     expect(login.className).toContain("min-h-10");
     expect(login.className).toContain("after:-inset-y-0.5");
     const after = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(title.compareDocumentPosition(note) & after).toBeTruthy();
-    expect(note.compareDocumentPosition(lang) & after).toBeTruthy();
+    expect(logo.compareDocumentPosition(lang) & after).toBeTruthy();
     expect(lang.compareDocumentPosition(login) & after).toBeTruthy();
+    expect(login.compareDocumentPosition(title) & after).toBeTruthy();
+    expect(title.compareDocumentPosition(note) & after).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 
     await user.click(await screen.findByRole("button", { name: /篩選/ }));

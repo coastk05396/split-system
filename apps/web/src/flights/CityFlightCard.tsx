@@ -1,6 +1,6 @@
 import {
   type DailyFlightItem,
-  getAirlineName,
+  getAirlineCardName,
   type Language,
   type TripComAffiliateConfig,
 } from "@split/shared";
@@ -29,7 +29,7 @@ export function routeText(item: DailyFlightItem): string {
 }
 
 function airlineLabel(item: DailyFlightItem, lang: Language): string {
-  return item.airlines.map((code) => getAirlineName(code, lang)).join(" + ");
+  return item.airlines.map((code) => getAirlineCardName(code, lang)).join(" + ");
 }
 
 export function RouteChip({ item, className = "" }: { item: DailyFlightItem; className?: string }) {
