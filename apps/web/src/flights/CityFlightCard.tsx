@@ -263,7 +263,7 @@ export function CityFlightCard({
           onClick={() => {
             setOpen((prev) => !prev);
           }}
-          className="flight-head grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_118px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
+          className="flight-head grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_minmax(118px,auto)] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
         >
           <span className="flex min-w-0 items-center gap-3 py-4 pr-3 pl-3.5">
             <CountryFlag countryCode={dest.countryCode} className="size-10 shrink-0" />
