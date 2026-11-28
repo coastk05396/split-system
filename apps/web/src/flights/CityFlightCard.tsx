@@ -5,14 +5,7 @@ import {
   type TripComAffiliateConfig,
 } from "@split/shared";
 import { ArrowUpRight, ChevronDown, ChevronUp, Flame } from "lucide-react";
-import {
-  type CSSProperties,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { t } from "../i18n/messages.js";
 import { scrollBehavior } from "../shell/motion.js";
 import { CountryFlag } from "./CountryFlag.js";
@@ -54,7 +47,7 @@ function BoardingRouteChip({ item }: { item: DailyFlightItem }) {
   return (
     <span
       aria-label={t("flights.routeAria", { origin: item.origin, dest: item.dest })}
-      className="flight-card-route font-fl-mono inline-flex shrink-0 items-center gap-[3px] rounded-full bg-[#ffedd5] px-2 text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412] sm:px-[9px]"
+      className="flight-card-route font-fl-mono inline-flex shrink-0 items-center gap-[3px] rounded-full bg-[#ffedd5] px-2 text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412]"
     >
       <span className="shrink-0 font-medium">{item.origin}</span>
       <svg
@@ -203,26 +196,6 @@ function fareCountText(count: number): string {
   return t(count === 1 ? "flights.count.one" : "flights.count", { count });
 }
 
-const NARROW_HEADER_QUERY = "(max-width: 359px)";
-
-function subscribeNarrowHeader(onStoreChange: () => void): () => void {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const mql: Partial<MediaQueryList> = window.matchMedia(NARROW_HEADER_QUERY);
-  if (typeof mql.addEventListener !== "function") return () => {};
-  const listener = mql.addEventListener.bind(mql);
-  const unlisten = mql.removeEventListener?.bind(mql);
-  listener("change", onStoreChange);
-  return () => {
-    unlisten?.("change", onStoreChange);
-  };
-}
-
-function getNarrowHeaderSnapshot(): boolean {
-  if (typeof window.matchMedia !== "function") return false;
-  const mql: Partial<MediaQueryList> = window.matchMedia(NARROW_HEADER_QUERY);
-  return mql.matches ?? false;
-}
-
 /** One destination: boarding-pass ticket with a right-side stub; tap to tear open its fares. */
 export function CityFlightCard({
   group,
@@ -237,11 +210,6 @@ export function CityFlightCard({
 }) {
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const isNarrow = useSyncExternalStore(
-    subscribeNarrowHeader,
-    getNarrowHeaderSnapshot,
-    () => false,
-  );
   const panelId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
   const { cheapest, fares } = group;
@@ -285,9 +253,7 @@ export function CityFlightCard({
   );
   const routeEl = <BoardingRouteChip item={cheapest} />;
   const carrierEl = (
-    <span className="flight-card-carrier max-w-full min-w-[2em] truncate">
-      {airlineLabel(cheapest, lang)}
-    </span>
+    <span className="flight-card-carrier truncate">{airlineLabel(cheapest, lang)}</span>
   );
   const stopsEl =
     cheapest.transfers > 0 ? (
@@ -296,7 +262,7 @@ export function CityFlightCard({
       </span>
     ) : null;
   const countEl = (
-    <span className="flight-card-count shrink-0 rounded-full bg-[#f1eeea] px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-fl-sub sm:px-2">
+    <span className="flight-card-count shrink-0 rounded-full bg-[#f1eeea] px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-fl-sub">
       {fareCountText(fares.length)}
     </span>
   );
@@ -322,39 +288,21 @@ export function CityFlightCard({
           }}
           className="flight-head grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_minmax(118px,auto)] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
         >
-          <span className="flight-head-main flex min-w-0 items-center gap-2.5 overflow-hidden py-3.5 pr-2 pl-3 sm:gap-3 sm:py-4 sm:pr-3 sm:pl-3.5">
+          <span className="flight-head-main flex min-w-0 items-center gap-2.5 overflow-hidden py-3.5 pr-2 pl-3">
             <CountryFlag countryCode={dest.countryCode} className="size-10 shrink-0" />
             <span className="flight-head-text flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden">
-              {isNarrow ? (
-                <>
-                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center overflow-hidden whitespace-nowrap">
-                    {cityEl}
-                  </span>
-                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap">
-                    {routeEl}
-                    {countEl}
-                  </span>
-                  <span className="flight-card-meta flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden text-[13px] leading-[18px] whitespace-nowrap text-fl-sub">
-                    {carrierEl}
-                    {stopsEl}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap sm:gap-2">
-                    {cityEl}
-                    {routeEl}
-                  </span>
-                  <span className="flight-card-meta flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden text-[13px] leading-[18px] whitespace-nowrap text-fl-sub sm:gap-2">
-                    {carrierEl}
-                    {stopsEl}
-                    {countEl}
-                  </span>
-                </>
-              )}
+              <span className="flight-head-row flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap">
+                {cityEl}
+                {routeEl}
+              </span>
+              <span className="flight-card-meta flex h-[18px] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden text-[13px] leading-[18px] whitespace-nowrap text-fl-sub">
+                {carrierEl}
+                {stopsEl}
+                {countEl}
+              </span>
             </span>
           </span>
-          <span className="flight-stub relative flex shrink-0 flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-3.5 pr-3 pb-[13px] pl-2.5 sm:py-4 sm:pr-3.5 sm:pl-3">
+          <span className="flight-stub relative flex shrink-0 flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-3.5 pr-3 pb-[13px] pl-2.5">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -top-2 -left-2 size-3.5 rounded-full bg-fl-paper"
