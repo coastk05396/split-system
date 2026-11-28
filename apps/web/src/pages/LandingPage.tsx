@@ -26,6 +26,7 @@ export function LandingPage() {
   const locale = getLocale();
   const flights = useDailyFlights();
   const [region, setRegion] = useState<PreviewRegion>("all");
+  const [introActive, setIntroActive] = useState(true);
 
   const items = flights.data.items;
   const filtered = filterDailyFlights(items, {
@@ -91,6 +92,7 @@ export function LandingPage() {
                     type="button"
                     aria-pressed={region === pill.value}
                     onClick={() => {
+                      if (introActive) setIntroActive(false);
                       setRegion(pill.value);
                     }}
                     className={`press-pill cursor-pointer rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
@@ -110,13 +112,17 @@ export function LandingPage() {
                 </p>
               )}
 
-              <ul className="mt-3.5 flex min-w-0 flex-col gap-2" aria-live="polite">
-                {boardGroups.map((group) => (
+              <ul
+                className={`mt-3.5 flex min-w-0 flex-col gap-2 ${introActive ? "flight-intro" : ""}`}
+                aria-live="polite"
+              >
+                {boardGroups.map((group, index) => (
                   <li key={group.cityKey} className="min-w-0">
                     <CityFlightCard
                       group={group}
                       lang={locale}
                       affiliate={flights.data.affiliate}
+                      index={index}
                     />
                   </li>
                 ))}

@@ -1487,4 +1487,169 @@ body::before {
   right: 0;
   top: 0;
   border-top: 1.5px dashed #c9dad1;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 160ms var(--ease-out);
+}
+
+/* Boarding-pass City Card motion (#239). */
+.flight-card {
+  transition: box-shadow 300ms var(--ease-out);
+}
+.flight-head {
+  transition: transform 220ms var(--ease-out);
+}
+.flight-head:active:not(:disabled) {
+  transform: scale(0.985);
+  transition-duration: 100ms;
+}
+.flight-chev {
+  transition: transform 260ms var(--ease-out);
+}
+.flight-panel {
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-panel {
+  transition: grid-template-rows 320ms var(--ease-drawer);
+}
+.flight-card[data-open="true"] .flight-tear::before {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 300ms var(--ease-out) 40ms;
+}
+.flight-notch {
+  transform: scale(0);
+  transition: transform 160ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-notch {
+  transform: scale(1);
+  transition: transform 260ms var(--ease-poke) 60ms;
+}
+.flight-row {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 120ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    background-color 120ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-row {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 260ms var(--ease-out),
+    background-color 120ms var(--ease-out);
+  transition-delay: calc(90ms + var(--i, 0) * 45ms);
+}
+@keyframes flight-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.flight-row-extra {
+  animation: flight-row-enter 260ms var(--ease-out) both;
+  animation-delay: calc(var(--extra-i, 0) * 45ms);
+}
+.flight-row:active {
+  background-color: #ecfdf5;
+  transition-delay: 0ms;
+}
+.flight-go {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+.flight-row:active .flight-go {
+  transform: translate(2px, -2px);
+  background-color: var(--color-fl-ink);
+  border-color: var(--color-fl-ink);
+  color: #ffffff;
+  transition-duration: 100ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .flight-row:hover {
+    background-color: #f6fbf8;
+  }
+  .flight-row:hover .flight-go {
+    transform: translate(1px, -1px);
+  }
+}
+
+/* One-time entrance per page load: cards rise, route arrows draw, steal stamps land. */
+@keyframes flight-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes flight-arrow-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes flight-stamp-land {
+  from {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.flight-intro .flight-card {
+  animation: flight-card-rise 560ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--n, 0) * 70ms);
+}
+.flight-intro .flight-arrow {
+  animation: flight-arrow-draw 520ms var(--ease-out-expo) both;
+  animation-delay: calc(200ms + var(--n, 0) * 70ms);
+}
+.flight-intro .flight-stub .flight-stamp {
+  animation: flight-stamp-land 380ms var(--ease-poke) both;
+  animation-delay: calc(560ms + var(--n, 0) * 70ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes flight-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .flight-intro .flight-card,
+  .flight-intro .flight-stub .flight-stamp,
+  .flight-row-extra {
+    animation-name: flight-fade;
+  }
+  .flight-row-extra {
+    animation-delay: 0ms;
+  }
+  .flight-intro .flight-arrow {
+    animation: none;
+  }
+  .flight-head:active:not(:disabled),
+  .flight-row:active .flight-go,
+  .flight-row:hover .flight-go {
+    transform: none;
+  }
+  .flight-row,
+  .flight-card[data-open="true"] .flight-row {
+    transform: none;
+    transition-delay: 0ms;
+  }
+  .flight-notch {
+    transform: none;
+  }
+  .flight-tear::before {
+    clip-path: none;
+  }
 }

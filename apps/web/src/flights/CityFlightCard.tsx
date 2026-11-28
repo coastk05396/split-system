@@ -5,8 +5,9 @@ import {
   type TripComAffiliateConfig,
 } from "@split/shared";
 import { ArrowUpRight, ChevronDown, ChevronUp, Flame } from "lucide-react";
-import { useId, useState } from "react";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { t } from "../i18n/messages.js";
+import { scrollBehavior } from "../shell/motion.js";
 import { CountryFlag } from "./CountryFlag.js";
 import type { CityGroup } from "./groups.js";
 import {
@@ -194,14 +195,17 @@ export function CityFlightCard({
   group,
   lang,
   affiliate,
+  index = 0,
 }: {
   group: CityGroup;
   lang: Language;
   affiliate?: TripComAffiliateConfig | undefined;
+  index?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const panelId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
   const { cheapest, fares } = group;
   const dest = flightDestinationLabel(cheapest, lang);
   const shown = showAll ? fares : fares.slice(0, COLLAPSED_FARES);
@@ -212,8 +216,24 @@ export function CityFlightCard({
       ? fares.find((f) => f.transfers === 0 && f.priceTwd * 5 <= cheapest.priceTwd * 6)
       : undefined;
 
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      const card = cardRef.current;
+      if (card === null) return;
+      if (card.getBoundingClientRect().bottom > window.innerHeight) {
+        card.scrollIntoView({ block: "nearest", behavior: scrollBehavior() });
+      }
+    }, 330);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [open]);
+
   return (
     <div
+      ref={cardRef}
+      style={{ "--n": Math.min(index, 6) } as CSSProperties}
       data-open={open ? "true" : "false"}
       className={`flight-card relative overflow-hidden rounded-[14px] bg-white ${
         open
@@ -253,7 +273,7 @@ export function CityFlightCard({
               </span>
             </span>
           </span>
-          <span className="relative flex flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-4 pr-3.5 pb-[13px] pl-3">
+          <span className="flight-stub relative flex flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-4 pr-3.5 pb-[13px] pl-3">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -top-2 -left-2 size-3.5 rounded-full bg-fl-paper"
@@ -309,52 +329,64 @@ export function CityFlightCard({
             <span className="flight-notch pointer-events-none absolute -top-2 -right-2 size-3.5 rounded-full bg-fl-paper" />
           </div>
           <ul className="m-0 list-none py-1">
-            {shown.map((fare, index) => (
+            {shown.map((fare, fareIndex) => (
               <li
                 key={fare.id}
-                className={`min-w-0 ${index > 0 ? "border-t border-dotted border-fl-hair" : ""}`}
+                className={`min-w-0 ${fareIndex > 0 ? "border-t border-dotted border-fl-hair" : ""}`}
               >
-                <FlightBookAnchor
-                  item={fare}
-                  lang={lang}
-                  affiliate={affiliate}
-                  tabIndex={open ? 0 : -1}
-                  className="flight-row grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_32px] items-center gap-3 py-3 pr-3.5 pl-4 text-fl-ink no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
+                <div
+                  style={
+                    {
+                      "--i": fareIndex,
+                      ...(fareIndex >= COLLAPSED_FARES
+                        ? { "--extra-i": fareIndex - COLLAPSED_FARES }
+                        : {}),
+                    } as CSSProperties
+                  }
+                  className={fareIndex >= COLLAPSED_FARES ? "flight-row-extra" : undefined}
                 >
-                  <span className="flex min-w-0 flex-col gap-[5px]">
-                    <span className="fare-row-date flex min-w-0 flex-nowrap items-center gap-2">
-                      <span className="font-fl-mono text-[14px] leading-[18px] font-semibold tracking-[0.02em] whitespace-nowrap text-fl-ink">
-                        {formatFareDates(fare.outDate, fare.inDate)}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-px text-[11px] leading-4 font-bold whitespace-nowrap ${
-                          fare.transfers === 0
-                            ? "bg-fl-tint text-fl-green"
-                            : "bg-[#fef3c7] text-[#92400e]"
-                        }`}
-                      >
-                        {stopsText(fare)}
-                      </span>
-                    </span>
-                    <span className="fare-row-detail flex min-w-0 flex-nowrap items-center text-[12.5px] leading-[17px] whitespace-nowrap text-fl-sub">
-                      <span className="shrink-0">{flightOriginCityLabel(fare.origin, lang)}</span>
-                      <span aria-hidden="true" className="shrink-0 whitespace-pre">
-                        {" · "}
-                      </span>
-                      <span className="min-w-0 truncate">{airlineLabel(fare, lang)}</span>
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-[3px]">
-                    <Price item={fare} size="row" />
-                    <DealBadge item={fare} size="row" variant="stamp" />
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className="flight-go flex size-8 shrink-0 items-center justify-center rounded-full border border-[#c9dad1] text-fl-ink"
+                  <FlightBookAnchor
+                    item={fare}
+                    lang={lang}
+                    affiliate={affiliate}
+                    tabIndex={open ? 0 : -1}
+                    className="flight-row grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_32px] items-center gap-3 py-3 pr-3.5 pl-4 text-fl-ink no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
                   >
-                    <ArrowUpRight className="size-3.5" strokeWidth={2.2} />
-                  </span>
-                </FlightBookAnchor>
+                    <span className="flex min-w-0 flex-col gap-[5px]">
+                      <span className="fare-row-date flex min-w-0 flex-nowrap items-center gap-2">
+                        <span className="font-fl-mono text-[14px] leading-[18px] font-semibold tracking-[0.02em] whitespace-nowrap text-fl-ink">
+                          {formatFareDates(fare.outDate, fare.inDate)}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-px text-[11px] leading-4 font-bold whitespace-nowrap ${
+                            fare.transfers === 0
+                              ? "bg-fl-tint text-fl-green"
+                              : "bg-[#fef3c7] text-[#92400e]"
+                          }`}
+                        >
+                          {stopsText(fare)}
+                        </span>
+                      </span>
+                      <span className="fare-row-detail flex min-w-0 flex-nowrap items-center text-[12.5px] leading-[17px] whitespace-nowrap text-fl-sub">
+                        <span className="shrink-0">{flightOriginCityLabel(fare.origin, lang)}</span>
+                        <span aria-hidden="true" className="shrink-0 whitespace-pre">
+                          {" · "}
+                        </span>
+                        <span className="min-w-0 truncate">{airlineLabel(fare, lang)}</span>
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 flex-col items-end gap-[3px]">
+                      <Price item={fare} size="row" />
+                      <DealBadge item={fare} size="row" variant="stamp" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="flight-go flex size-8 shrink-0 items-center justify-center rounded-full border border-[#c9dad1] text-fl-ink"
+                    >
+                      <ArrowUpRight className="size-3.5" strokeWidth={2.2} />
+                    </span>
+                  </FlightBookAnchor>
+                </div>
               </li>
             ))}
           </ul>

@@ -1,7 +1,7 @@
 import type { DailyFlightItem, FlightRegion } from "@split/shared";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
 import { renderApp } from "../../test/render-app.js";
 
@@ -1237,5 +1237,83 @@ describe("daily flights page", () => {
 
     expect(view.lineExternalOpens).toEqual([]);
     expect(firstLink.getAttribute("href")).toMatch(/^\/api\/v1\/flights\/go\?/);
+  });
+
+  it("scrolls an opened card into view when its bottom sits below the viewport, respecting reduced motion", async () => {
+    const user = userEvent.setup();
+    setup();
+    const tokyoToggle = await screen.findByRole("button", { name: /東京/ });
+    const card = tokyoToggle.closest(".flight-card") as HTMLElement;
+    const scrollIntoView = vi.fn();
+    card.scrollIntoView = scrollIntoView;
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+      bottom: window.innerHeight + 120,
+      top: window.innerHeight - 80,
+      left: 0,
+      right: 350,
+      width: 350,
+      height: 200,
+      x: 0,
+      y: window.innerHeight - 80,
+      toJSON: () => ({}),
+    });
+
+    const matchMediaSpy = vi
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: false } as MediaQueryList);
+
+    await user.click(tokyoToggle);
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+    });
+
+    // Collapse, enable reduced motion, and reopen: uses instant ("auto") scroll
+    await user.click(tokyoToggle);
+    scrollIntoView.mockClear();
+    matchMediaSpy.mockImplementation(
+      (query) => ({ matches: query.includes("prefers-reduced-motion") }) as MediaQueryList,
+    );
+    await user.click(tokyoToggle);
+    await waitFor(() => {
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+    });
+
+    matchMediaSpy.mockRestore();
+  });
+
+  it("plays the card entrance once per load (capped at 7 cards) and stops replaying after a filter change", async () => {
+    const user = userEvent.setup();
+    const { api } = setup();
+    setItems(
+      api,
+      ["NRT", "ICN", "KIX", "FUK", "OKA", "CTS", "PUS", "HKG", "BKK"].map((dest, i) =>
+        fare(`c-${dest}`, {
+          dest,
+          region: dest === "ICN" || dest === "PUS" ? "kr" : dest === "HKG" ? "hkmo" : "jp",
+          priceTwd: 4000 + i * 200,
+        }),
+      ),
+    );
+    await screen.findAllByRole("heading", { level: 2 });
+    const list = (cityHeadings()[0] as HTMLElement).closest("ul") as HTMLElement;
+    expect(list).toHaveClass("flight-intro");
+    const cards = [...list.querySelectorAll<HTMLElement>(".flight-card")];
+    expect(cards.map((c) => c.style.getPropertyValue("--n"))).toEqual([
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "6",
+      "6",
+    ]);
+
+    // Changing a filter disables the entrance class so restored cards never replay it
+    await chooseArea(user, "日本");
+    expect(list).not.toHaveClass("flight-intro");
+    await chooseArea(user, "全部");
+    expect(list).not.toHaveClass("flight-intro");
   });
 });
