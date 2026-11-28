@@ -322,6 +322,26 @@ test.describe("Daily Flights board (phone geometry)", () => {
     ],
   };
 
+  const PARIS_34800_BOARD = {
+    date: "2026-11-26",
+    updatedAt: "2026-11-26T00:00:00Z",
+    items: [
+      {
+        id: "tpe-cdg-17",
+        origin: "TPE",
+        dest: "CDG",
+        region: "longhaul",
+        outDate: "2027-03-01",
+        inDate: "2027-03-10",
+        priceTwd: 34800,
+        discountPct: 17,
+        tag: "below_market",
+        airlines: ["CI"],
+        transfers: 1,
+      },
+    ],
+  };
+
   async function measureNarrowHeader(page: Page, city: string) {
     await page.evaluate(() => document.fonts.ready);
     const card = page.locator(".flight-card").filter({ hasText: city });
@@ -329,6 +349,8 @@ test.describe("Daily Flights board (phone geometry)", () => {
 
     const inspect = () =>
       card.evaluate((cardEl) => {
+        const headBtn = cardEl.querySelector(".flight-head");
+        const mainCol = headBtn?.children.item(0);
         const stub = cardEl.querySelector(".flight-stub");
         const cityEl = cardEl.querySelector(".flight-card-city");
         const routeEl = cardEl.querySelector(".flight-card-route");
@@ -336,6 +358,7 @@ test.describe("Daily Flights board (phone geometry)", () => {
         const stopsEl = cardEl.querySelector(".flight-card-stops");
         const countEl = cardEl.querySelector(".flight-card-count");
         if (
+          !(mainCol instanceof HTMLElement) ||
           !(stub instanceof HTMLElement) ||
           !(cityEl instanceof HTMLElement) ||
           !(routeEl instanceof HTMLElement) ||
@@ -369,6 +392,24 @@ test.describe("Daily Flights board (phone geometry)", () => {
           return centers;
         }, []).length;
 
+        const textLineCenters: number[] = [];
+        const walker = document.createTreeWalker(mainCol, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node !== null) {
+          if (node.textContent && node.textContent.trim().length > 0) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of Array.from(range.getClientRects())) {
+              if (rect.width === 0 || rect.height === 0) continue;
+              const cy = (rect.top + rect.bottom) / 2;
+              if (!textLineCenters.some((c) => Math.abs(c - cy) <= 6)) {
+                textLineCenters.push(cy);
+              }
+            }
+          }
+          node = walker.nextNode();
+        }
+
         const mainRects = [cityRect, routeRect, carrierRect, stopsRect, countRect];
         return {
           cityWidth: Math.round(cityRect.width * 10) / 10,
@@ -382,7 +423,15 @@ test.describe("Daily Flights board (phone geometry)", () => {
             stopsRect.top < carrierRect.bottom &&
             carrierRect.top < countRect.bottom &&
             countRect.top < carrierRect.bottom,
+          routeCountSameRow: routeRect.top < countRect.bottom && countRect.top < routeRect.bottom,
+          carrierStopsSameRow:
+            carrierRect.top < stopsRect.bottom && stopsRect.top < carrierRect.bottom,
+          cityAboveRoute: cityRect.bottom <= routeRect.top + 1,
+          routeAboveCarrier: routeRect.bottom <= carrierRect.top + 1,
+          countWhole: countEl.scrollWidth <= countEl.clientWidth + 1,
+          stopsWhole: stopsEl.scrollWidth <= stopsEl.clientWidth + 1,
           headerLines,
+          textLineCount: textLineCenters.length,
           overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
       });
@@ -510,6 +559,7 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(state.line1SameRow).toBe(true);
       expect(state.line2SameRow).toBe(true);
       expect(state.headerLines).toBe(2);
+      expect(state.textLineCount).toBe(2);
       expect(state.overflowX).toBeLessThanOrEqual(0);
     }
 
@@ -537,40 +587,80 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(state.line1SameRow).toBe(true);
       expect(state.line2SameRow).toBe(true);
       expect(state.headerLines).toBe(2);
+      expect(state.textLineCount).toBe(2);
       expect(state.overflowX).toBeLessThanOrEqual(0);
     }
   });
 
-  test("at 320px, a 6-digit 99% 2-stop header keeps city and carrier visible without intersecting the stub in zh and en", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 320, height: 844 });
-    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
-    await page.goto("/flights");
-    await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
+  for (const fontMode of ["board", "fallback"] as const) {
+    for (const fixture of [
+      { label: "NT$34,800 17% 1-stop", board: PARIS_34800_BOARD },
+      { label: "NT$142,800 99% 2-stop", board: PHONE_BOARD },
+    ] as const) {
+      test(`at 320px (${fontMode} fonts, ${fixture.label}), Paris header uses 3 deterministic lines with no stub intersections in zh and en`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 320, height: 844 });
+        if (fontMode === "fallback") {
+          await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+            route.abort(),
+          );
+        }
+        await page.route("**/api/v1/flights/daily", (route) =>
+          route.fulfill({ json: fixture.board }),
+        );
+        await page.goto("/flights");
+        await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
 
-    const zhHeader320 = await measureNarrowHeader(page, "巴黎");
-    for (const state of [zhHeader320.closed, zhHeader320.open]) {
-      expect(state.anyIntersectsStub).toBe(false);
-      expect(state.anyRightPastStub).toBe(false);
-      expect(state.cityWidth).toBeGreaterThan(0);
-      expect(state.carrierWidth).toBeGreaterThan(0);
-      expect(state.overflowX).toBeLessThanOrEqual(0);
+        if (fontMode === "fallback") {
+          const loadedFonts = await page.evaluate(async () => {
+            await document.fonts.ready;
+            let count = 0;
+            document.fonts.forEach((f) => {
+              if (f.status === "loaded") count += 1;
+            });
+            return count;
+          });
+          expect(loadedFonts).toBe(0);
+        }
+
+        const assert320Header = (
+          state: Awaited<ReturnType<typeof measureNarrowHeader>>["closed"],
+        ) => {
+          expect(state.anyIntersectsStub).toBe(false);
+          expect(state.anyRightPastStub).toBe(false);
+          expect(state.cityWidth).toBeGreaterThan(0);
+          expect(state.carrierWidth).toBeGreaterThan(0);
+          expect(state.carrierOverflow).toBe("ellipsis");
+          expect(state.routeCountSameRow).toBe(true);
+          expect(state.carrierStopsSameRow).toBe(true);
+          expect(state.cityAboveRoute).toBe(true);
+          expect(state.routeAboveCarrier).toBe(true);
+          expect(state.countWhole).toBe(true);
+          expect(state.stopsWhole).toBe(true);
+          expect(state.headerLines).toBe(3);
+          expect(state.textLineCount).toBeLessThanOrEqual(3);
+          expect(state.textLineCount).toBe(3);
+          expect(state.overflowX).toBeLessThanOrEqual(0);
+        };
+
+        const zhHeader320 = await measureNarrowHeader(page, "巴黎");
+        assert320Header(zhHeader320.closed);
+        assert320Header(zhHeader320.open);
+
+        await page.getByRole("button", { name: "切換為英文" }).click();
+        await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+
+        const enHeader320 = await measureNarrowHeader(page, "Paris");
+        assert320Header(enHeader320.closed);
+        assert320Header(enHeader320.open);
+
+        console.log(
+          `[320px ${fontMode} ${fixture.label}] zh=${zhHeader320.closed.textLineCount}/${zhHeader320.open.textLineCount} en=${enHeader320.closed.textLineCount}/${enHeader320.open.textLineCount}`,
+        );
+      });
     }
-
-    await page.getByRole("button", { name: "切換為英文" }).click();
-    await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
-
-    const enHeader320 = await measureNarrowHeader(page, "Paris");
-    for (const state of [enHeader320.closed, enHeader320.open]) {
-      expect(state.anyIntersectsStub).toBe(false);
-      expect(state.anyRightPastStub).toBe(false);
-      expect(state.cityWidth).toBeGreaterThan(0);
-      expect(state.carrierWidth).toBeGreaterThan(0);
-      expect(state.carrierOverflow).toBe("ellipsis");
-      expect(state.overflowX).toBeLessThanOrEqual(0);
-    }
-  });
+  }
 
   test("at 320px signed in, date and stop pill never intersect the price block", async ({
     page,
@@ -604,6 +694,12 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(state.anyRightPastStub).toBe(false);
       expect(state.cityWidth).toBeGreaterThan(0);
       expect(state.carrierWidth).toBeGreaterThan(0);
+      expect(state.routeCountSameRow).toBe(true);
+      expect(state.carrierStopsSameRow).toBe(true);
+      expect(state.countWhole).toBe(true);
+      expect(state.stopsWhole).toBe(true);
+      expect(state.headerLines).toBe(3);
+      expect(state.textLineCount).toBeLessThanOrEqual(3);
       expect(state.overflowX).toBeLessThanOrEqual(0);
     }
   });
