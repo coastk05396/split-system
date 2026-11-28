@@ -1487,8 +1487,64 @@ body::before {
 
 /* Boarding-pass City Card motion (#239). */
 .flight-card {
+  container: flight-card / inline-size;
   scroll-margin-bottom: 16px;
   transition: box-shadow 300ms var(--ease-out);
+}
+.flight-head-main {
+  container: flight-head-main / inline-size;
+}
+/* Hide secondary fare-count pill when main column content box lacks room (measured on NT$142,800 / 2 stops / 3 fares fallback). */
+@container flight-head-main (max-width: 194px) {
+  .flight-card-count {
+    display: none;
+  }
+}
+/* Compact stub price and column/row gaps on narrow cards (<= 375px phone widths) so route codes and 2em labels fit. */
+@container flight-card (max-width: 336px) {
+  .flight-head-main {
+    gap: 6px;
+    padding-left: 10px;
+    padding-right: 6px;
+  }
+  .flight-head-text,
+  .flight-head-row,
+  .flight-card-meta {
+    gap: 4px;
+  }
+  .flight-card-city {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .flight-card-route {
+    padding-inline: 8px;
+  }
+  .flight-stub {
+    padding-left: 8px;
+    padding-right: 10px;
+  }
+  .flight-stub-price-num {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  .flight-stub-meta {
+    gap: 4px;
+  }
+  .flight-stub .flight-stamp {
+    gap: 2px;
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .flight-stub .flight-stamp-flame {
+    width: 12px;
+    height: 12px;
+  }
+  .flight-stub .flight-chev {
+    width: 16px;
+    height: 16px;
+  }
 }
 @media (max-width: 767px) {
   :has([data-bottom-nav]) .flight-card {

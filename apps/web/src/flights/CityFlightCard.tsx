@@ -54,9 +54,9 @@ function BoardingRouteChip({ item }: { item: DailyFlightItem }) {
   return (
     <span
       aria-label={t("flights.routeAria", { origin: item.origin, dest: item.dest })}
-      className="flight-card-route font-fl-mono inline-flex max-w-full min-w-0 items-center gap-[3px] overflow-hidden rounded-full bg-[#ffedd5] px-2 text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412] min-[360px]:shrink-0 sm:px-[9px]"
+      className="flight-card-route font-fl-mono inline-flex shrink-0 items-center gap-[3px] rounded-full bg-[#ffedd5] px-2 text-xs leading-5 tracking-[0.04em] whitespace-nowrap text-[#9a3412] sm:px-[9px]"
     >
-      <span className="min-w-0 truncate font-medium">{item.origin}</span>
+      <span className="shrink-0 font-medium">{item.origin}</span>
       <svg
         aria-hidden="true"
         viewBox="0 0 14 10"
@@ -70,7 +70,7 @@ function BoardingRouteChip({ item }: { item: DailyFlightItem }) {
         <path d="M1 5h11.5" />
         <path d="M9 1.5 12.5 5 9 8.5" />
       </svg>
-      <span className="min-w-0 truncate font-semibold">{item.dest}</span>
+      <span className="shrink-0 font-semibold">{item.dest}</span>
     </span>
   );
 }
@@ -82,9 +82,8 @@ const DEAL_PILL = {
 
 const DEAL_STAMP = {
   card: {
-    stamp:
-      "px-1.5 text-xs leading-[20px] max-[359px]:gap-0.5 max-[359px]:px-1 max-[359px]:text-[11px] max-[359px]:leading-[18px]",
-    flame: "size-3.5 max-[359px]:size-3",
+    stamp: "px-1.5 text-xs leading-[20px]",
+    flame: "flight-stamp-flame size-3.5",
     text: "text-xs leading-[19px]",
   },
   row: {
@@ -114,7 +113,7 @@ export function DealBadge({
     if (pct >= STAMP_MIN_PCT) {
       return (
         <span
-          className={`flight-stamp inline-flex -rotate-3 items-center gap-1 rounded-[4px] bg-fl-green font-bold whitespace-nowrap text-white tabular-nums ${styles.stamp} ${className}`}
+          className={`flight-stamp inline-flex shrink-0 -rotate-3 items-center gap-1 rounded-[4px] bg-fl-green font-bold whitespace-nowrap text-white tabular-nums ${styles.stamp} ${className}`}
         >
           <Flame
             aria-hidden="true"
@@ -127,7 +126,7 @@ export function DealBadge({
     }
     return (
       <span
-        className={`inline-block font-bold whitespace-nowrap text-fl-green tabular-nums ${styles.text} ${className}`}
+        className={`inline-block shrink-0 font-bold whitespace-nowrap text-fl-green tabular-nums ${styles.text} ${className}`}
       >
         {text}
       </span>
@@ -160,7 +159,7 @@ export function DealBadge({
 const PRICE_STYLE = {
   card: {
     nt: "text-[11px] text-fl-sub",
-    num: "font-fl-mono text-[22px] leading-[26px] font-semibold tracking-[-0.02em] text-fl-ink max-[359px]:text-[18px] max-[359px]:leading-[22px]",
+    num: "flight-stub-price-num font-fl-mono text-[22px] leading-[26px] font-semibold tracking-[-0.02em] text-fl-ink",
   },
   row: {
     nt: "font-fl-mono text-[15px] font-semibold text-fl-ink",
@@ -184,7 +183,9 @@ export function Price({
 }) {
   const style = PRICE_STYLE[size];
   return (
-    <span className={`flex items-baseline gap-0.5 whitespace-nowrap tabular-nums ${className}`}>
+    <span
+      className={`flex shrink-0 items-baseline gap-0.5 whitespace-nowrap tabular-nums ${className}`}
+    >
       <span className={style.nt}>NT$</span>
       <span className={style.num}>{item.priceTwd.toLocaleString("en-US")}</span>
     </span>
@@ -278,13 +279,13 @@ export function CityFlightCard({
   }, [open]);
 
   const cityEl = (
-    <span className="flight-card-city max-w-full min-w-0 truncate text-[20px] leading-[26px] font-bold text-fl-ink max-[359px]:text-[18px] max-[359px]:leading-[24px]">
+    <span className="flight-card-city max-w-full min-w-[2em] truncate text-[20px] leading-[26px] font-bold text-fl-ink">
       {flightCityLabel(cheapest, lang)}
     </span>
   );
   const routeEl = <BoardingRouteChip item={cheapest} />;
   const carrierEl = (
-    <span className="flight-card-carrier max-w-full min-w-0 truncate">
+    <span className="flight-card-carrier max-w-full min-w-[2em] truncate">
       {airlineLabel(cheapest, lang)}
     </span>
   );
@@ -321,15 +322,15 @@ export function CityFlightCard({
           }}
           className="flight-head grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_minmax(118px,auto)] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
         >
-          <span className="flex min-w-0 items-center gap-2.5 overflow-hidden py-3.5 pr-2 pl-3 max-[359px]:gap-2 max-[359px]:pl-2.5 sm:gap-3 sm:py-4 sm:pr-3 sm:pl-3.5">
+          <span className="flight-head-main flex min-w-0 items-center gap-2.5 overflow-hidden py-3.5 pr-2 pl-3 sm:gap-3 sm:py-4 sm:pr-3 sm:pl-3.5">
             <CountryFlag countryCode={dest.countryCode} className="size-10 shrink-0" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden max-[359px]:gap-1">
+            <span className="flight-head-text flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden">
               {isNarrow ? (
                 <>
-                  <span className="flex min-w-0 flex-nowrap items-center overflow-hidden whitespace-nowrap">
+                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center overflow-hidden whitespace-nowrap">
                     {cityEl}
                   </span>
-                  <span className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap">
+                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap">
                     {routeEl}
                     {countEl}
                   </span>
@@ -340,7 +341,7 @@ export function CityFlightCard({
                 </>
               ) : (
                 <>
-                  <span className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap sm:gap-2">
+                  <span className="flight-head-row flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden whitespace-nowrap sm:gap-2">
                     {cityEl}
                     {routeEl}
                   </span>
@@ -353,7 +354,7 @@ export function CityFlightCard({
               )}
             </span>
           </span>
-          <span className="flight-stub relative flex flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-3.5 pr-3 pb-[13px] pl-2.5 max-[359px]:pr-2.5 max-[359px]:pl-2 sm:py-4 sm:pr-3.5 sm:pl-3">
+          <span className="flight-stub relative flex shrink-0 flex-col items-end justify-between gap-1.5 border-l-[1.5px] border-dashed border-[#c9dad1] py-3.5 pr-3 pb-[13px] pl-2.5 sm:py-4 sm:pr-3.5 sm:pl-3">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -top-2 -left-2 size-3.5 rounded-full bg-fl-paper"
@@ -363,12 +364,12 @@ export function CityFlightCard({
               className="pointer-events-none absolute -bottom-2 -left-2 size-3.5 rounded-full bg-fl-paper"
             />
             <Price item={cheapest} size="card" />
-            <span className="flex w-full items-center justify-end gap-1.5 max-[359px]:gap-1">
+            <span className="flight-stub-meta flex w-full shrink-0 items-center justify-end gap-1.5">
               <DealBadge item={cheapest} variant="stamp" />
               <ChevronDown
                 aria-hidden="true"
                 strokeWidth={2.2}
-                className="flight-chev size-[18px] shrink-0 text-fl-muted max-[359px]:size-4"
+                className="flight-chev size-[18px] shrink-0 text-fl-muted"
               />
             </span>
           </span>
