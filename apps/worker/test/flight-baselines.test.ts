@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import {
+  baselineProbeDates,
   CORE_BASELINE_ROUTES,
   fetchTypicalRanges,
   formatBaselineSql,
@@ -215,9 +216,9 @@ describe("typical-low Baselines", () => {
     expect(call?.params.get("currency")).toBe("TWD");
     expect(call?.params.get("hl")).toBe("en");
     expect(call?.params.get("gl")).toBe("tw");
-    // A round trip a month out: both dates are set and the return is after the departure.
-    const out = call?.outDate ?? "";
-    expect(out > "2026-11-16" && (call?.returnDate ?? "") > out).toBe(true);
+    // Holiday-free probe dates for digest 2026-11-16: 12/16-12/22 overlaps 12/20-1/5, so it advances to 2027-01-06..2027-01-12.
+    expect(call?.outDate).toBe("2027-01-06");
+    expect(call?.returnDate).toBe("2027-01-12");
     expect(await stored()).toEqual([
       { origin: "TPE", destination: "NRT", low: 8_400, high: 15_500, at: clock.now },
     ]);
@@ -395,7 +396,7 @@ describe("Baseline seed", () => {
 
   it("fetches ranges with the Baseline key, skips failures, and writes SQL that D1 accepts and the daily sync reads", async () => {
     await env.DB.prepare("DELETE FROM flight_baselines").run();
-    stubSerpApi({
+    const { flightsCalls } = stubSerpApi({
       typical: (_d, arrival) =>
         arrival === "ICN" ? null : arrival === "KIX" ? undefined : [8_400, 15_500],
     });
@@ -407,6 +408,9 @@ describe("Baseline seed", () => {
       { origin: "KHH" as const, dest: "NRT" },
     ];
     const ranges = await fetchTypicalRanges({ SERPAPI_KEY_BASELINE: "baseline-key" }, routes, now);
+    expect(
+      flightsCalls.every((c) => c.outDate === "2027-01-06" && c.returnDate === "2027-01-12"),
+    ).toBe(true);
     expect(ranges).toEqual([
       { origin: "TPE", dest: "NRT", typicalLowTwd: 8_400, typicalHighTwd: 15_500 },
       { origin: "KHH", dest: "NRT", typicalLowTwd: 8_400, typicalHighTwd: 15_500 },
@@ -444,5 +448,42 @@ describe("Baseline seed", () => {
         1,
       ),
     ).toThrow(/Invalid numeric/);
+  });
+});
+
+describe("Baseline probe date picker", () => {
+  it("picks a Tuesday to Thursday outbound about 30 days out and returns 6 nights later on an ordinary date", () => {
+    // 2026-10-01 + 30d = 2026-10-31 (Sat) -> moves forward to Tue 2026-11-03, returns Mon 2026-11-09
+    expect(baselineProbeDates("2026-10-01")).toEqual({
+      outboundDate: "2026-11-03",
+      returnDate: "2026-11-09",
+    });
+    // 2026-10-05 + 30d = 2026-11-04 (Wed): stays on Wednesday, returns Tue 2026-11-10
+    expect(baselineProbeDates("2026-10-05")).toEqual({
+      outboundDate: "2026-11-04",
+      returnDate: "2026-11-10",
+    });
+  });
+
+  it("pushes probes overlapping 12/20-1/5 past 1/5 across back-to-back holiday weeks", () => {
+    // 2026-11-16 + 30d = 2026-12-16 (Wed)..12-22 touches 12/20; skips 12/23 and 12/30 weeks -> 2027-01-06
+    expect(baselineProbeDates("2026-11-16")).toEqual({
+      outboundDate: "2027-01-06",
+      returnDate: "2027-01-12",
+    });
+    // 2026-12-03 + 30d = 2027-01-02 (Sat) -> Tue 2027-01-05 (still in 12/20-1/5) -> 2027-01-12
+    expect(baselineProbeDates("2026-12-03")).toEqual({
+      outboundDate: "2027-01-12",
+      returnDate: "2027-01-18",
+    });
+  });
+
+  it("pushes probes touching Lunar New Year 2027 (±7 days) clear across consecutive weeks", () => {
+    // LNY 2027 is 2027-02-06 (±7d: 2027-01-30..2027-02-13).
+    // 2026-12-28 + 30d = 2027-01-27 (Wed)..2027-02-02 overlaps -> skips 02-03 and 02-10 -> 2027-02-17
+    expect(baselineProbeDates("2026-12-28")).toEqual({
+      outboundDate: "2027-02-17",
+      returnDate: "2027-02-23",
+    });
   });
 });

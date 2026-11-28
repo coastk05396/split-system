@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AIRLINE_NAMES,
   buildTripComUrl,
   flightGoQuerySchema,
   computeDealSignal,
@@ -7,6 +8,7 @@ import {
   DESTINATION_CATALOG,
   filterDailyFlights,
   FLIGHT_REGIONS,
+  getAirlineCardName,
   getAirlineName,
   getAirportTimeZone,
   getCityName,
@@ -23,9 +25,31 @@ import {
 } from "./flights.js";
 
 describe("flights domain helpers", () => {
-  it("names Philippines AirAsia (Z2) in both languages, with a short English label that fits the card", () => {
+  it("names Philippines AirAsia (Z2) in both languages, with a short English label and a short card name in Chinese", () => {
     expect(getAirlineName("Z2", "zh-TW")).toBe("菲律賓亞洲航空");
     expect(getAirlineName("Z2", "en")).toBe("AirAsia PH");
+    expect(getAirlineCardName("Z2", "zh-TW")).toBe("菲亞航");
+    expect(getAirlineCardName("Z2", "en")).toBe("AirAsia PH");
+  });
+
+  it("uses short airline names for City Cards when defined, falls back to full names, and keeps short names bounded", () => {
+    expect(getAirlineCardName("SQ", "zh-TW")).toBe("新航");
+    expect(getAirlineCardName("SQ", "en")).toBe("Singapore Air");
+    expect(getAirlineCardName("IT", "zh-TW")).toBe("台灣虎航");
+    expect(getAirlineCardName("IT", "en")).toBe("Tigerair");
+    expect(getAirlineCardName("CI", "zh-TW")).toBe("中華航空");
+    expect(getAirlineCardName("CI", "en")).toBe("China Airlines");
+    expect(getAirlineCardName("Air India", "en")).toBe("Air India");
+    expect(getAirlineCardName("xx", "en")).toBe("XX");
+
+    for (const [code, entry] of Object.entries(AIRLINE_NAMES)) {
+      if (entry.shortZhTW !== undefined) {
+        expect(entry.shortZhTW.length, `${code} shortZhTW`).toBeLessThanOrEqual(4);
+      }
+      if (entry.shortEn !== undefined) {
+        expect(entry.shortEn.length, `${code} shortEn`).toBeLessThanOrEqual(14);
+      }
+    }
   });
 
   it("scores the discount against the typical low price and tiers it at 30% and 15%", () => {

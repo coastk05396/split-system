@@ -45,6 +45,43 @@ const googleFlightsSchema = z.object({
 const dateAfter = (digestDate: string, days: number): string =>
   new Date(Date.parse(`${digestDate}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
+// shortcut: extend Lunar New Year dates before 2030.
+const LUNAR_NEW_YEAR_DATES = ["2027-02-06", "2028-01-26", "2029-02-13", "2030-02-03"] as const;
+
+function isHolidayProbeWindow(outboundDate: string, returnDate: string): boolean {
+  const year = Number(outboundDate.slice(0, 4));
+  const yearEndWindows: ReadonlyArray<[string, string]> = [
+    [`${String(year - 1)}-12-20`, `${String(year)}-01-05`],
+    [`${String(year)}-12-20`, `${String(year + 1)}-01-05`],
+  ];
+  for (const [start, end] of yearEndWindows) {
+    if (outboundDate <= end && returnDate >= start) return true;
+  }
+  for (const lny of LUNAR_NEW_YEAR_DATES) {
+    if (outboundDate <= dateAfter(lny, 7) && returnDate >= dateAfter(lny, -7)) return true;
+  }
+  return false;
+}
+
+/**
+ * Picks an ordinary midweek probe window for `google_flights` `typical_price_range` (ADR 0018):
+ * Tuesday–Thursday about 30 days after `digestDate`, returning 6 nights later, advancing one week
+ * at a time until clear of year-end (12/20–1/5) and Lunar New Year (±7 days).
+ */
+export function baselineProbeDates(digestDate: string): {
+  outboundDate: string;
+  returnDate: string;
+} {
+  let outboundDate = dateAfter(digestDate, 30);
+  while (![2, 3, 4].includes(new Date(`${outboundDate}T00:00:00Z`).getUTCDay())) {
+    outboundDate = dateAfter(outboundDate, 1);
+  }
+  while (isHolidayProbeWindow(outboundDate, dateAfter(outboundDate, 6))) {
+    outboundDate = dateAfter(outboundDate, 7);
+  }
+  return { outboundDate, returnDate: dateAfter(outboundDate, 6) };
+}
+
 /**
  * One `google_flights` request for a Route's typical price range. A failed request, or an answer
  * without a usable range, is `null`: it is never stored, so the next run asks again.
@@ -54,15 +91,15 @@ export async function fetchTypicalRange(
   route: BaselineRoute,
   digestDate: string,
 ): Promise<TypicalRange | null> {
+  const { outboundDate, returnDate } = baselineProbeDates(digestDate);
   const parsed = googleFlightsSchema.safeParse(
     await client.get("baseline", {
       engine: "google_flights",
       departure_id: route.origin,
       arrival_id: route.dest,
       type: "1",
-      // The range describes the Route, not the dates; a round trip a month out is a typical probe.
-      outbound_date: dateAfter(digestDate, 30),
-      return_date: dateAfter(digestDate, 34),
+      outbound_date: outboundDate,
+      return_date: returnDate,
       currency: "TWD",
       hl: "en",
       gl: "tw",

@@ -415,6 +415,32 @@ describe("daily flights page", () => {
     expect(within(again).getByRole("button", { name: "查看 1 筆機票" })).toBeVisible();
   });
 
+  it("uses short airline names on City Cards and rows while keeping full names in the airline filter", async () => {
+    const user = userEvent.setup();
+    const { api } = setup();
+    setItems(api, [fare("sq-z2", { dest: "SIN", region: "sea", priceTwd: 6000, airlines: ["SQ", "Z2"] })]);
+    const card = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
+    expect(card).toHaveTextContent("新航 + 菲亞航");
+    await user.click(within(card).getByRole("button"));
+    expect(rowsOf(card)[0]).toHaveTextContent("新航 + 菲亞航");
+
+    const dialog = await openFilters(user);
+    const airlines = within(dialog).getByRole("group", { name: "航空公司" });
+    expect(within(airlines).getByRole("button", { name: /^新加坡航空/ })).toBeVisible();
+    expect(within(airlines).getByRole("button", { name: /^菲律賓亞洲航空/ })).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "關閉篩選" }));
+
+    await user.click(screen.getByRole("button", { name: "切換為英文" }));
+    await screen.findByRole("heading", { level: 1, name: "Where to fly today?" });
+    const enCard = cityHeadings()[0] as HTMLElement;
+    expect(enCard).toHaveTextContent("Singapore Air + AirAsia PH");
+    await user.click(within(enCard).getByRole("button"));
+    expect(rowsOf(enCard)[0]).toHaveTextContent("Singapore Air + AirAsia PH");
+    const enDialog = await openFilters(user);
+    const enAirlines = within(enDialog).getByRole("group", { name: "Airline" });
+    expect(within(enAirlines).getByRole("button", { name: /^Singapore Airlines/ })).toBeVisible();
+  });
+
   it("offers only the origins on the board in the filter sheet", async () => {
     const user = userEvent.setup();
     setup();
@@ -643,7 +669,7 @@ describe("daily flights page", () => {
     expect(rowsOf(nrt)[0]).toHaveAttribute("href", expect.stringContaining("lang=en"));
     expect(rowsOf(nrt)[0]).toHaveTextContent("12/10–12/14");
     expect(rowsOf(nrt)[0]).toHaveTextContent("From Taoyuan · Peach · Nonstop");
-    expect(rowsOf(nrt)[2]).toHaveTextContent("From Kaohsiung · Tigerair Taiwan · 1 stop");
+    expect(rowsOf(nrt)[2]).toHaveTextContent("From Kaohsiung · Tigerair · 1 stop");
     expect(
       screen.getByText(
         "Tap a date to open Trip.com · Discounts compare against this route's typical high price; checkout prices follow the booking page",
