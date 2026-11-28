@@ -462,9 +462,17 @@ test.describe("Daily Flights board (phone geometry)", () => {
         }
 
         const round1 = (n: number) => Math.round(n * 10) / 10;
+        const mainStyle = getComputedStyle(mainCol);
+        const headMainContentWidth = round1(
+          mainCol.clientWidth -
+            parseFloat(mainStyle.paddingLeft) -
+            parseFloat(mainStyle.paddingRight),
+        );
         const originEl = codeSpans[0];
         const destEl = codeSpans[1];
         return {
+          cardWidth: round1(cardEl.getBoundingClientRect().width),
+          headMainContentWidth,
           cityWidth: round1(cityRect.width),
           carrierWidth: round1(carrierRect.width),
           originWidth: originEl ? round1(originEl.getBoundingClientRect().width) : 0,
@@ -652,6 +660,23 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(state.textLineCount).toBe(2);
       expect(state.overflowX).toBeLessThanOrEqual(0);
     }
+
+    // Ordinary Paris card at 390px phone keeps the fare-count pill visible with board fonts.
+    await page.unroute("**/api/v1/flights/daily");
+    await page.route("**/api/v1/flights/daily", (route) =>
+      route.fulfill({ json: PARIS_34800_BOARD }),
+    );
+    await page.goto("/flights");
+    await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+    const enParis34800At390 = await measureNarrowHeader(page, "Paris");
+    for (const state of [enParis34800At390.closed, enParis34800At390.open]) {
+      expect(state.countVisible).toBe(true);
+      expect(state.countWhole).toBe(true);
+      expect(state.codesFullyVisible).toBe(true);
+      expect(state.stopsWhole).toBe(true);
+      expect(state.anyIntersectsStub).toBe(false);
+      expect(state.overflowX).toBeLessThanOrEqual(0);
+    }
   });
 
   for (const width of [320, 360, 375] as const) {
@@ -714,6 +739,20 @@ test.describe("Daily Flights board (phone geometry)", () => {
               return count;
             });
             expect(loadedFonts).toBe(0);
+          } else {
+            await expect(async () => {
+              const loadedBoardFonts = await page.evaluate(async () => {
+                await document.fonts.ready;
+                return {
+                  notoSansZh: document.fonts.check('700 20px "Noto Sans TC"', "巴黎"),
+                  ibmPlexMono: document.fonts.check('600 22px "IBM Plex Mono"', "TPECDG34,800"),
+                };
+              });
+              expect(loadedBoardFonts).toEqual({
+                notoSansZh: true,
+                ibmPlexMono: true,
+              });
+            }).toPass();
           }
 
           const zhHeader = await measureNarrowHeader(page, "巴黎");
@@ -722,14 +761,26 @@ test.describe("Daily Flights board (phone geometry)", () => {
 
           await page.getByRole("button", { name: "切換為英文" }).click();
           await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+          if (fontMode === "board") {
+            await expect(async () => {
+              const loadedEn = await page.evaluate(async () => {
+                await document.fonts.ready;
+                return (
+                  document.fonts.check('700 20px "Noto Sans TC"', "Paris") &&
+                  document.fonts.check('400 13px "Noto Sans TC"', "China Airlines")
+                );
+              });
+              expect(loadedEn).toBe(true);
+            }).toPass();
+          }
 
           const enHeader = await measureNarrowHeader(page, "Paris");
           assertHeader(enHeader.closed);
           assertHeader(enHeader.open);
 
-          if ((width === 320 || width === 360) && fontMode === "fallback") {
+          if (fontMode === "fallback") {
             console.log(
-              `[${width}px ${fontMode} en ${fixture.label}] codes=${enHeader.closed.originWidth}/${enHeader.closed.destWidth} city=${enHeader.closed.cityWidth} carrier=${enHeader.closed.carrierWidth} countVisible=${enHeader.closed.countVisible}`,
+              `[${width}px ${fontMode} en ${fixture.label}] card=${enHeader.closed.cardWidth} headMain=${enHeader.closed.headMainContentWidth} codes=${enHeader.closed.originWidth}/${enHeader.closed.destWidth} city=${enHeader.closed.cityWidth} carrier=${enHeader.closed.carrierWidth} countVisible=${enHeader.closed.countVisible}`,
             );
           }
 
@@ -783,4 +834,151 @@ test.describe("Daily Flights board (phone geometry)", () => {
       expect(state.overflowX).toBeLessThanOrEqual(0);
     }
   });
+
+  for (const authMode of ["signedOut", "signedIn"] as const) {
+    for (const fontMode of ["board", "fallback"] as const) {
+      test(`at 768px and 1024px (${authMode}, ${fontMode} fonts), cards never squeeze below 340px and preserve codes, stops, readable labels, and no stub overlap`, async ({
+        page,
+      }) => {
+        if (fontMode === "fallback") {
+          await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+            route.abort(),
+          );
+        }
+        if (authMode === "signedIn") {
+          await page.goto("/sign-in");
+          const testForm = page.locator('form[aria-label="測試登入（僅限本機）"]');
+          await testForm.getByLabel("顯示名稱").fill("小宇");
+          await testForm.getByRole("button", { name: "測試登入" }).click();
+          await expect(page.getByRole("heading", { name: /小宇/ })).toBeVisible();
+          await page.goto("/settings");
+          const langSelect = page
+            .getByRole("region", { name: /語言|Language/ })
+            .getByRole("combobox");
+          if ((await langSelect.inputValue()) !== "zh-TW") {
+            await langSelect.selectOption("zh-TW");
+            await expect(page.getByRole("heading", { name: "設定" })).toBeVisible();
+          }
+        }
+
+        const assertDesktopHeader = (
+          state: Awaited<ReturnType<typeof measureNarrowHeader>>["closed"],
+          opts?: { expectCount?: boolean },
+        ) => {
+          expect(state.cardWidth).toBeGreaterThanOrEqual(340);
+          expect(state.anyIntersectsStub).toBe(false);
+          expect(state.anyRightPastStub).toBe(false);
+          expect(state.codesFullyVisible).toBe(true);
+          expect(state.stopsWhole).toBe(true);
+          expect(state.cityWidth).toBeGreaterThanOrEqual(20);
+          expect(state.carrierWidth).toBeGreaterThanOrEqual(20);
+          expect(state.carrierOverflow).toBe("ellipsis");
+          expect(state.countWhole).toBe(true);
+          if (opts?.expectCount) {
+            expect(state.countVisible).toBe(true);
+          }
+          expect(state.overflowX).toBeLessThanOrEqual(0);
+        };
+
+        // 772px signed out has 692px grid width (2 columns of exactly 340px); verify count pill fits with board fonts.
+        if (authMode === "signedOut" && fontMode === "board") {
+          await page.setViewportSize({ width: 772, height: 900 });
+          await page.route("**/api/v1/flights/daily", (route) =>
+            route.fulfill({ json: PARIS_34800_BOARD }),
+          );
+          await page.goto("/flights");
+          await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
+          await page.getByRole("button", { name: "切換為英文" }).click();
+          await expect(page.getByRole("heading", { name: /Paris/ })).toBeVisible();
+          const minGridCard = await measureNarrowHeader(page, "Paris");
+          assertDesktopHeader(minGridCard.closed, { expectCount: true });
+          await page.getByRole("button", { name: "Switch to Traditional Chinese" }).click();
+          await expect(page.getByRole("heading", { name: /巴黎/ })).toBeVisible();
+        }
+
+        const runLocalePass = async (lang: "zh-TW" | "en") => {
+          const parisHeading = lang === "en" ? /Paris/ : /巴黎/;
+          const parisName = lang === "en" ? "Paris" : "巴黎";
+
+          for (const width of [768, 1024] as const) {
+            await page.setViewportSize({ width, height: 900 });
+            for (const fixture of [
+              { label: "NT$34,800", board: PARIS_34800_BOARD, ordinary: true },
+              {
+                label: "NT$142,800 3-fare",
+                board: PARIS_THREE_FARE_TWO_STOP_BOARD,
+                ordinary: false,
+              },
+            ] as const) {
+              await page.unroute("**/api/v1/flights/daily");
+              await page.route("**/api/v1/flights/daily", (route) =>
+                route.fulfill({ json: fixture.board }),
+              );
+              await page.goto("/flights");
+              await expect(page.getByRole("heading", { name: /巴黎|Paris/ })).toBeVisible();
+              if (authMode === "signedOut") {
+                const toggleBtn = page.getByRole("button", {
+                  name: lang === "en" ? "切換為英文" : "Switch to Traditional Chinese",
+                });
+                if (await toggleBtn.isVisible()) {
+                  await toggleBtn.click();
+                }
+              }
+              await expect(page.getByRole("heading", { name: parisHeading })).toBeVisible();
+              if (fontMode === "board") {
+                await expect(async () => {
+                  const fontsLoaded = await page.evaluate(async (sampleCity) => {
+                    await document.fonts.ready;
+                    let notoSans = false;
+                    if (sampleCity === "巴黎") {
+                      notoSans = document.fonts.check('700 20px "Noto Sans TC"', sampleCity);
+                    } else {
+                      document.fonts.forEach((f) => {
+                        if (
+                          f.family.includes("Noto Sans TC") &&
+                          f.weight === "700" &&
+                          f.status === "loaded" &&
+                          f.unicodeRange.startsWith("U+0-FF")
+                        ) {
+                          notoSans = true;
+                        }
+                      });
+                    }
+                    return {
+                      notoSans,
+                      ibmPlexMono: document.fonts.check('600 22px "IBM Plex Mono"', "TPECDG34,800"),
+                    };
+                  }, parisName);
+                  expect(fontsLoaded).toEqual({
+                    notoSans: true,
+                    ibmPlexMono: true,
+                  });
+                }).toPass();
+              }
+              const header = await measureNarrowHeader(page, parisName);
+              assertDesktopHeader(header.closed, {
+                expectCount: fixture.ordinary && fontMode === "board",
+              });
+              assertDesktopHeader(header.open, {
+                expectCount: fixture.ordinary && fontMode === "board",
+              });
+              if (fixture.ordinary) {
+                console.log(
+                  `[${width}px ${authMode} ${fontMode} ${lang} ${fixture.label}] card=${header.closed.cardWidth} headMain=${header.closed.headMainContentWidth} codes=${header.closed.originWidth}/${header.closed.destWidth} carrier=${header.closed.carrierWidth} countVisible=${header.closed.countVisible}`,
+                );
+              }
+            }
+          }
+        };
+
+        await runLocalePass("zh-TW");
+        if (authMode === "signedIn") {
+          await page.goto("/settings");
+          await page.getByRole("region", { name: "語言" }).getByRole("combobox").selectOption("en");
+          await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+        }
+        await runLocalePass("en");
+      });
+    }
+  }
 });

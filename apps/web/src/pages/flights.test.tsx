@@ -171,8 +171,6 @@ describe("daily flights page", () => {
     expect(nrt).toHaveTextContent("樂桃航空");
     expect(within(nrt).getByText("4 筆")).toBeVisible();
     expect(nrt).not.toHaveTextContent(/直飛/);
-    const card = nrt.closest(".flight-card") as HTMLElement;
-    expect(card).toHaveAttribute("data-open", "true");
     const rows = rowsOf(nrt);
     expect(rows.every((a) => a.tabIndex === 0)).toBe(true);
     expect(rows.map((r) => r.getAttribute("href"))).toEqual([

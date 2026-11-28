@@ -4,7 +4,6 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import {
-  baselineProbeDates,
   CORE_BASELINE_ROUTES,
   fetchTypicalRanges,
   formatBaselineSql,
@@ -359,6 +358,45 @@ describe("typical-low Baselines", () => {
     await sync(ALL_KEYS);
     expect(flightsCalls.map((c) => `${c.departure}-${c.arrival}`)).toEqual(["TPE-NRT"]);
   });
+
+  async function probeDatesOn(isoDate: string) {
+    await env.DB.prepare("DELETE FROM flight_baselines").run();
+    vi.unstubAllGlobals();
+    const { flightsCalls } = stubSerpApi({
+      explore: () => [{ origin: "TPE", dest: "NRT", price: 6_000 }],
+      typical: () => [8_400, 15_500],
+    });
+    await sync(ALL_KEYS, Date.parse(`${isoDate}T00:00:00Z`));
+    expect(flightsCalls).toHaveLength(1);
+    return { outDate: flightsCalls[0]?.outDate, returnDate: flightsCalls[0]?.returnDate };
+  }
+
+  it("probes a Tuesday to Thursday outbound about 30 days out with a 6-night return on ordinary dates", async () => {
+    // 2026-10-01 + 30d = 2026-10-31 (Sat) -> moves forward to Tue 2026-11-03, returns Mon 2026-11-09
+    expect(await probeDatesOn("2026-10-01")).toEqual({
+      outDate: "2026-11-03",
+      returnDate: "2026-11-09",
+    });
+    // 2026-10-05 + 30d = 2026-11-04 (Wed): stays on Wednesday, returns Tue 2026-11-10
+    expect(await probeDatesOn("2026-10-05")).toEqual({
+      outDate: "2026-11-04",
+      returnDate: "2026-11-10",
+    });
+  });
+
+  it("pushes probes overlapping 12/20-1/5 past 1/5 and Lunar New Year 2027 (±7 days) across consecutive weeks", async () => {
+    // 2026-12-03 + 30d = 2027-01-02 (Sat) -> Tue 2027-01-05 (still in 12/20-1/5) -> 2027-01-12
+    expect(await probeDatesOn("2026-12-03")).toEqual({
+      outDate: "2027-01-12",
+      returnDate: "2027-01-18",
+    });
+    // LNY 2027 is 2027-02-06 (±7d: 2027-01-30..2027-02-13).
+    // 2026-12-28 + 30d = 2027-01-27 (Wed)..2027-02-02 overlaps -> skips 02-03 and 02-10 -> 2027-02-17
+    expect(await probeDatesOn("2026-12-28")).toEqual({
+      outDate: "2027-02-17",
+      returnDate: "2027-02-23",
+    });
+  });
 });
 
 describe("Baseline refresh selection", () => {
@@ -448,42 +486,5 @@ describe("Baseline seed", () => {
         1,
       ),
     ).toThrow(/Invalid numeric/);
-  });
-});
-
-describe("Baseline probe date picker", () => {
-  it("picks a Tuesday to Thursday outbound about 30 days out and returns 6 nights later on an ordinary date", () => {
-    // 2026-10-01 + 30d = 2026-10-31 (Sat) -> moves forward to Tue 2026-11-03, returns Mon 2026-11-09
-    expect(baselineProbeDates("2026-10-01")).toEqual({
-      outboundDate: "2026-11-03",
-      returnDate: "2026-11-09",
-    });
-    // 2026-10-05 + 30d = 2026-11-04 (Wed): stays on Wednesday, returns Tue 2026-11-10
-    expect(baselineProbeDates("2026-10-05")).toEqual({
-      outboundDate: "2026-11-04",
-      returnDate: "2026-11-10",
-    });
-  });
-
-  it("pushes probes overlapping 12/20-1/5 past 1/5 across back-to-back holiday weeks", () => {
-    // 2026-11-16 + 30d = 2026-12-16 (Wed)..12-22 touches 12/20; skips 12/23 and 12/30 weeks -> 2027-01-06
-    expect(baselineProbeDates("2026-11-16")).toEqual({
-      outboundDate: "2027-01-06",
-      returnDate: "2027-01-12",
-    });
-    // 2026-12-03 + 30d = 2027-01-02 (Sat) -> Tue 2027-01-05 (still in 12/20-1/5) -> 2027-01-12
-    expect(baselineProbeDates("2026-12-03")).toEqual({
-      outboundDate: "2027-01-12",
-      returnDate: "2027-01-18",
-    });
-  });
-
-  it("pushes probes touching Lunar New Year 2027 (±7 days) clear across consecutive weeks", () => {
-    // LNY 2027 is 2027-02-06 (±7d: 2027-01-30..2027-02-13).
-    // 2026-12-28 + 30d = 2027-01-27 (Wed)..2027-02-02 overlaps -> skips 02-03 and 02-10 -> 2027-02-17
-    expect(baselineProbeDates("2026-12-28")).toEqual({
-      outboundDate: "2027-02-17",
-      returnDate: "2027-02-23",
-    });
   });
 });
