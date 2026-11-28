@@ -20,8 +20,8 @@ import {
 /** Expanded cards list this many fares (cheapest first); the rest sit behind `看全部 N 筆`. */
 const COLLAPSED_FARES = 5;
 
-/** Discount display: solid pill from 50%, plain `省 X%` for 15-49%, nothing below 15%. */
-const SOLID_PILL_MIN_PCT = 50;
+/** Discount display: solid pill from 30%, plain `省 X%` for 15-29%, nothing below 15%. */
+const SOLID_PILL_MIN_PCT = 30;
 const SIGNAL_MIN_PCT = 15;
 
 export function routeText(item: DailyFlightItem): string {

@@ -2550,22 +2550,22 @@ export function getAirportTimeZone(airport: string): string {
 }
 
 /**
- * Deal Signal (ADR 0013): the rounded percentage a fare sits below the Route's typical high price,
- * never below 0. Tiers use that rounded value, the one the traveler sees: `steal` from 50%,
- * `below_market` from 15%, otherwise `normal` (shows nothing).
+ * Deal Signal (ADR 0018, amending ADR 0013): the rounded percentage a fare sits below the Route's
+ * typical low price, never below 0. Tiers use that rounded value, the one the traveler sees:
+ * `steal` from 30%, `below_market` 15-29%, otherwise `normal` (shows nothing).
  */
 export function computeDealSignal(
   priceTwd: number,
-  typicalHighTwd: number,
+  typicalLowTwd: number,
 ): { discountPct: number; tag: DealTag } {
-  if (typicalHighTwd <= 0 || priceTwd >= typicalHighTwd) {
+  if (typicalLowTwd <= 0 || priceTwd >= typicalLowTwd) {
     return { discountPct: 0, tag: "normal" };
   }
   const discountPct = Math.min(
     99,
-    Math.max(0, Math.round(((typicalHighTwd - priceTwd) / typicalHighTwd) * 100)),
+    Math.max(0, Math.round(((typicalLowTwd - priceTwd) / typicalLowTwd) * 100)),
   );
-  const tag: DealTag = discountPct >= 50 ? "steal" : discountPct >= 15 ? "below_market" : "normal";
+  const tag: DealTag = discountPct >= 30 ? "steal" : discountPct >= 15 ? "below_market" : "normal";
   return { discountPct, tag };
 }
 

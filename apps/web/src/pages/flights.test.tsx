@@ -447,8 +447,8 @@ describe("daily flights page", () => {
   it.each([
     [14, null],
     [15, "text"],
-    [49, "text"],
-    [50, "solid"],
+    [29, "text"],
+    [30, "solid"],
     [70, "solid"],
   ] as const)("draws a %i%% discount as %s on the card", async (pct, kind) => {
     const { api } = setup();
@@ -474,12 +474,12 @@ describe("daily flights page", () => {
     expect(within(card).getByText("3,000").className).toContain("text-[26px]");
   });
 
-  it("applies the 15/50 thresholds on expanded rows too, with a smaller badge", async () => {
+  it("applies the 15/30 thresholds on expanded rows too, with a smaller badge", async () => {
     const user = userEvent.setup();
     const { api } = setup();
     setItems(
       api,
-      [70, 50, 49, 15, 14].map((pct, i) =>
+      [70, 30, 29, 15, 14].map((pct, i) =>
         fare(`r${String(pct)}`, {
           dest: "ICN",
           region: "kr",
@@ -495,11 +495,11 @@ describe("daily flights page", () => {
       within(row as HTMLElement).queryByText(`省 ${String(pct)}%`);
     expect(badge(rows[0], 70)?.className).toMatch(/bg-fl-green.*text-\[11px\]/);
     expect(flameIn(badge(rows[0], 70) as HTMLElement)).not.toBeNull();
-    expect(badge(rows[1], 50)?.className).toContain("bg-fl-green");
-    expect(flameIn(badge(rows[1], 50) as HTMLElement)).not.toBeNull();
+    expect(badge(rows[1], 30)?.className).toContain("bg-fl-green");
+    expect(flameIn(badge(rows[1], 30) as HTMLElement)).not.toBeNull();
     expect(flameIn(rows[2] as HTMLElement)).toBeNull();
-    expect(badge(rows[2], 49)?.className).toMatch(/text-fl-green/);
-    expect(badge(rows[2], 49)?.className).not.toContain("bg-");
+    expect(badge(rows[2], 29)?.className).toMatch(/text-fl-green/);
+    expect(badge(rows[2], 29)?.className).not.toContain("bg-");
     expect(badge(rows[3], 15)?.className).not.toContain("bg-");
     expect(rows[4]).not.toHaveTextContent("省");
   });

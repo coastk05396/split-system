@@ -116,18 +116,18 @@ export const staleBaselineRoutes = (
 
 /** The SELECT that reads the Baselines still within their 30 days, for `wrangler d1 execute --json`. */
 export const freshBaselinesSql = (now: number): string =>
-  `SELECT origin, destination, typical_high_twd FROM flight_baselines WHERE fetched_at >= ${sqlLiteral(now - BASELINE_TTL_MS)}`;
+  `SELECT origin, destination, typical_low_twd FROM flight_baselines WHERE fetched_at >= ${sqlLiteral(now - BASELINE_TTL_MS)}`;
 
 const wranglerRowsSchema = z.array(
   z.object({
     results: z.array(
-      z.object({ origin: z.string(), destination: z.string(), typical_high_twd: z.number() }),
+      z.object({ origin: z.string(), destination: z.string(), typical_low_twd: z.number() }),
     ),
   }),
 );
 
-/** Typical highs by `ORIGIN-DEST` out of `wrangler d1 execute --json` stdout of `freshBaselinesSql`. */
+/** Typical lows by `ORIGIN-DEST` out of `wrangler d1 execute --json` stdout of `freshBaselinesSql`. */
 export function parseWranglerBaselines(stdout: string): Map<string, number> {
   const rows = wranglerRowsSchema.parse(JSON.parse(stdout)).flatMap((r) => r.results);
-  return new Map(rows.map((r) => [baselineKey(r.origin, r.destination), r.typical_high_twd]));
+  return new Map(rows.map((r) => [baselineKey(r.origin, r.destination), r.typical_low_twd]));
 }

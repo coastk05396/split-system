@@ -28,22 +28,23 @@ describe("flights domain helpers", () => {
     expect(getAirlineName("Z2", "en")).toBe("AirAsia PH");
   });
 
-  it("scores the discount against the typical high price and tiers it at 50% and 15%", () => {
-    expect(computeDealSignal(5000, 10000)).toEqual({ discountPct: 50, tag: "steal" });
+  it("scores the discount against the typical low price and tiers it at 30% and 15%", () => {
+    expect(computeDealSignal(7000, 10000)).toEqual({ discountPct: 30, tag: "steal" });
+    expect(computeDealSignal(6900, 10000)).toEqual({ discountPct: 31, tag: "steal" });
     expect(computeDealSignal(2500, 10000)).toEqual({ discountPct: 75, tag: "steal" });
+    expect(computeDealSignal(7100, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
     expect(computeDealSignal(8500, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
-    expect(computeDealSignal(6500, 10000)).toEqual({ discountPct: 35, tag: "below_market" });
     expect(computeDealSignal(8600, 10000)).toEqual({ discountPct: 14, tag: "normal" });
     expect(computeDealSignal(9500, 10000)).toEqual({ discountPct: 5, tag: "normal" });
   });
 
   it("rounds the discount and tiers from the rounded value the traveler sees", () => {
-    expect(computeDealSignal(5050, 10000)).toEqual({ discountPct: 50, tag: "steal" }); // 49.5% shows 50%
-    expect(computeDealSignal(5051, 10000)).toEqual({ discountPct: 49, tag: "below_market" });
+    expect(computeDealSignal(7050, 10000)).toEqual({ discountPct: 30, tag: "steal" }); // 29.5% shows 30%
+    expect(computeDealSignal(7051, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
     expect(computeDealSignal(8549, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
   });
 
-  it("never shows a negative discount, and has none without a usable typical high", () => {
+  it("never shows a negative discount, and has none at or above the typical low or without a usable low", () => {
     expect(computeDealSignal(11000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
     expect(computeDealSignal(10000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
     expect(computeDealSignal(5000, 0)).toEqual({ discountPct: 0, tag: "normal" });

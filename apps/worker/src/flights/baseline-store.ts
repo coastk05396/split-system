@@ -11,10 +11,10 @@ import {
 import { createSerpApiClient, type FetchFn, type SerpApiKeys } from "./serpapi.js";
 
 /**
- * Resolves each Route's typical high for scoring: what D1 holds (fresh), topped up with a bounded
- * number of `google_flights` requests on the Baseline key (ADR 0014), which pays for nothing else.
- * Routes with no stored Baseline go before expired ones, Taipei routes before the rest within each.
- * Without that key, or once it is refused, D1's Baselines are all there is.
+ * Resolves each Route's typical low for scoring (ADR 0018): what D1 holds (fresh), topped up with a
+ * bounded number of `google_flights` requests on the Baseline key (ADR 0014), which pays for
+ * nothing else. Routes with no stored Baseline go before expired ones, Taipei routes before the rest
+ * within each. Without that key, or once it is refused, D1's Baselines are all there is.
  */
 export async function resolveBaselines(
   db: Db,
@@ -29,7 +29,7 @@ export async function resolveBaselines(
   const fresh = new Map(
     stored
       .filter((r) => now - r.fetchedAt <= BASELINE_TTL_MS)
-      .map((r) => [baselineKey(r.origin, r.destination), r.typicalHighTwd]),
+      .map((r) => [baselineKey(r.origin, r.destination), r.typicalLowTwd]),
   );
   const key = (r: BaselineRoute) => baselineKey(r.origin, r.dest);
   const missing = routes
@@ -49,7 +49,7 @@ export async function resolveBaselines(
     if (range !== null) found.push(range);
   }
   for (const r of found) {
-    fresh.set(baselineKey(r.origin, r.dest), r.typicalHighTwd);
+    fresh.set(baselineKey(r.origin, r.dest), r.typicalLowTwd);
     await db
       .insert(flightBaselines)
       .values({

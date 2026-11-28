@@ -108,11 +108,11 @@ async function stored() {
   return results;
 }
 
-async function seed(origin: string, destination: string, high: number, fetchedAt: number) {
+async function seed(origin: string, destination: string, low: number, fetchedAt: number) {
   await env.DB.prepare(
     "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES (?, ?, ?, ?, ?)",
   )
-    .bind(origin, destination, Math.round(high / 2), high, fetchedAt)
+    .bind(origin, destination, low, low * 2, fetchedAt)
     .run();
 }
 
@@ -139,7 +139,7 @@ async function board(now = clock.now): Promise<DailyFlightsResponse> {
 const discountOf = (items: DailyFlightsResponse["items"], origin: string, dest: string) =>
   items.find((i) => i.origin === origin && i.dest === dest);
 
-describe("typical-high Baselines", () => {
+describe("typical-low Baselines", () => {
   beforeEach(async () => {
     clock.now = Date.parse("2026-11-16T00:00:00Z");
     await env.DB.prepare("DELETE FROM daily_flights").run();
@@ -151,17 +151,19 @@ describe("typical-high Baselines", () => {
     vi.restoreAllMocks();
   });
 
-  it("scores each fare against typicalHighTwd via (origin, destination), then (TPE, destination), and shows no Deal Signal with neither", async () => {
+  it("scores each fare against typicalLowTwd via (origin, destination), then (TPE, destination), and shows no Deal Signal with neither", async () => {
     await seed("KHH", "KIX", 20_000, clock.now - DAY);
     await seed("TPE", "FUK", 12_000, clock.now - DAY);
     await seed("TPE", "OKA", 10_000, clock.now - DAY);
+    await seed("TPE", "CTS", 10_000, clock.now - DAY); // range [10_000, 20_000]
     await seed("KHH", "OKA", 99_999, clock.now - 31 * DAY); // expired: ignored, TPE-OKA applies
     stubSerpApi({
       explore: () => [
         { origin: "KHH", dest: "KIX", price: 5_000 }, // own range: 75% off 20,000
         { origin: "KHH", dest: "FUK", price: 9_000 }, // no KHH range: TPE-FUK 12,000 -> 25%
-        { origin: "KHH", dest: "OKA", price: 4_000 }, // expired own range: TPE-OKA 10,000 -> 60%
-        { origin: "TPE", dest: "NRT", price: 30_000 }, // above any typical high
+        { origin: "KHH", dest: "OKA", price: 7_000 }, // expired own range: TPE-OKA 10,000 -> 30% steal
+        { origin: "TPE", dest: "CTS", price: 12_000 }, // inside typical range [10k, 20k]: no discount
+        { origin: "TPE", dest: "NRT", price: 30_000 }, // no Baseline: no discount
       ],
     });
     await sync(EXPLORE_ONLY);
@@ -169,7 +171,8 @@ describe("typical-high Baselines", () => {
     const { items } = await board();
     expect(discountOf(items, "KHH", "KIX")).toMatchObject({ discountPct: 75, tag: "steal" });
     expect(discountOf(items, "KHH", "FUK")).toMatchObject({ discountPct: 25, tag: "below_market" });
-    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 60, tag: "steal" });
+    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 30, tag: "steal" });
+    expect(discountOf(items, "TPE", "CTS")).toMatchObject({ discountPct: 0, tag: "normal" });
     expect(discountOf(items, "TPE", "NRT")).toMatchObject({ discountPct: 0, tag: "normal" });
   });
 
@@ -218,10 +221,10 @@ describe("typical-high Baselines", () => {
     expect(await stored()).toEqual([
       { origin: "TPE", destination: "NRT", low: 8_400, high: 15_500, at: clock.now },
     ]);
-    // 6,000 against a typical high of 15,500: 61% off.
+    // 6,000 against a typical low of 8,400: 29% off.
     expect(discountOf((await board()).items, "TPE", "NRT")).toMatchObject({
-      discountPct: 61,
-      tag: "steal",
+      discountPct: 29,
+      tag: "below_market",
     });
   });
 
@@ -430,7 +433,7 @@ describe("Baseline seed", () => {
     const { results } = await env.DB.prepare(freshBaselinesSql(now)).all();
     // wrangler `d1 execute --json` prints an array of statement results.
     const parsed = parseWranglerBaselines(JSON.stringify([{ results, success: true }]));
-    expect([...parsed]).toEqual([["TPE-NRT", 15_500]]);
+    expect([...parsed]).toEqual([["TPE-NRT", 8_000]]);
     expect(parseWranglerBaselines(JSON.stringify([{ results: [], success: true }])).size).toBe(0);
   });
 
