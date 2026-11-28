@@ -483,7 +483,14 @@ describe("daily flights page", () => {
     "renders a Deal Signal on the card stub from 15%% (%i%% -> %s)",
     async (pct, visible) => {
       const { api } = setup();
-      setItems(api, [fare("d", { dest: "NRT", priceTwd: 3000, discountPct: pct })]);
+      setItems(api, [
+        fare("d", {
+          dest: "NRT",
+          priceTwd: 3000,
+          discountPct: pct,
+          tag: pct >= 30 ? "steal" : pct >= 15 ? "below_market" : "normal",
+        }),
+      ]);
       await screen.findAllByRole("heading", { level: 2 });
       const cardToggle = within(cityHeadings()[0] as HTMLElement).getByRole("button");
       if (!visible) {
@@ -505,6 +512,7 @@ describe("daily flights page", () => {
           region: "kr",
           priceTwd: 4000 + i * 100,
           discountPct: pct,
+          tag: pct >= 30 ? "steal" : pct >= 15 ? "below_market" : "normal",
         }),
       ),
     );

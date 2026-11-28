@@ -8,6 +8,7 @@ const fare = (
   transfers: number,
   outDate: string,
   inDate: string,
+  discountPct = 20,
 ) => ({
   id,
   origin: "TPE",
@@ -16,8 +17,8 @@ const fare = (
   outDate,
   inDate,
   priceTwd,
-  discountPct: 20,
-  tag: "below_market",
+  discountPct,
+  tag: discountPct >= 30 ? "steal" : discountPct >= 15 ? "below_market" : "normal",
   airlines: ["UA"],
   transfers,
 });
@@ -26,9 +27,10 @@ const BOARD = {
   date: "2026-11-26",
   updatedAt: "2026-11-26T00:00:00Z",
   items: [
-    fare("spn", "SPN", 17836, 1, "2026-12-05", "2026-12-12"),
-    fare("sea", "SEA", 21924, 1, "2026-12-10", "2026-12-17"),
-    fare("sea-nonstop", "SEA", 22654, 0, "2027-02-18", "2027-02-24"),
+    fare("spn", "SPN", 17836, 1, "2026-12-05", "2026-12-12", 30),
+    fare("sea", "SEA", 21924, 1, "2026-12-10", "2026-12-17", 29),
+    fare("sea-nonstop", "SEA", 22654, 0, "2027-02-18", "2027-02-24", 20),
+    fare("cdg", "CDG", 142800, 1, "2027-03-01", "2027-03-10", 99),
   ],
 };
 
@@ -82,75 +84,154 @@ test.describe("Daily Flights board (desktop)", () => {
     });
   });
 
-  test("the stub deal badge aligns on the chevron line, and card entrance plays per visit only", async ({
+  test("the stub deal badge aligns on the chevron line, distinguishes 29% vs 30% styles, and card entrance plays per visit only", async ({
     page,
   }) => {
-    const cardAnimNames = () =>
+    const cardRiseAnimations = () =>
       page
         .locator(".flight-card")
         .first()
         .evaluate((el) =>
-          el.getAnimations().map((a) => (a instanceof CSSAnimation ? a.animationName : "")),
+          el
+            .getAnimations()
+            .filter(
+              (a): a is CSSAnimation =>
+                a instanceof CSSAnimation && a.animationName === "flight-card-rise",
+            )
+            .map((a) => {
+              const timing = a.effect?.getComputedTiming();
+              const frames = a.effect instanceof KeyframeEffect ? a.effect.getKeyframes() : [];
+              const firstTransform = frames[0]?.transform;
+              const lastTransform = frames[frames.length - 1]?.transform;
+              return {
+                playState: a.playState,
+                duration: typeof timing?.duration === "number" ? timing.duration : 0,
+                firstTransform: typeof firstTransform === "string" ? firstTransform : "",
+                lastTransform: typeof lastTransform === "string" ? lastTransform : "",
+              };
+            }),
         );
 
-    // First load plays entrance animation
-    expect(await cardAnimNames()).toContain("flight-card-rise");
+    const expectPlayingCardRise = async () => {
+      const anims = await cardRiseAnimations();
+      expect(anims).toHaveLength(1);
+      const rise = anims[0];
+      if (!rise) throw new Error("Missing flight-card-rise animation");
+      expect(rise.playState).toBe("running");
+      expect(rise.duration).toBeGreaterThan(0);
+      expect(rise.firstTransform).not.toBe("");
+      expect(rise.lastTransform).not.toBe("");
+      expect(rise.firstTransform).not.toBe(rise.lastTransform);
+    };
 
-    // Stub deal badge and chevron sit inside the stub with vertically overlapping boxes
-    const stubMetrics = await page
-      .locator(".flight-card")
-      .first()
-      .evaluate((card) => {
-        const stub = card.querySelector(".flight-stub");
-        const badge =
-          stub?.querySelector(".flight-stamp") ??
-          Array.from(stub?.querySelectorAll("span") ?? []).find(
-            (s) => s.querySelector(".flight-chev") === null && /省 \d+%/.test(s.textContent),
+    const inspectStubBadge = (city: string, badgeText: string) =>
+      page
+        .locator(".flight-card")
+        .filter({ hasText: city })
+        .evaluate((card, expectedText) => {
+          const stub = card.querySelector(".flight-stub");
+          const badge = Array.from(stub?.querySelectorAll("span") ?? []).find(
+            (s) =>
+              s.querySelector(".flight-chev") === null && s.textContent.trim() === expectedText,
           );
-        const chev = stub?.querySelector(".flight-chev");
-        if (
-          !(stub instanceof HTMLElement) ||
-          !(badge instanceof HTMLElement) ||
-          !(chev instanceof SVGElement)
-        ) {
-          throw new Error("Missing stub, deal badge, or chevron");
-        }
-        const stubRect = stub.getBoundingClientRect();
-        const badgeRect = badge.getBoundingClientRect();
-        const chevRect = chev.getBoundingClientRect();
-        return {
-          badgeInsideStub:
-            badgeRect.left >= stubRect.left - 1 &&
-            badgeRect.right <= stubRect.right + 1 &&
-            badgeRect.top >= stubRect.top - 1 &&
-            badgeRect.bottom <= stubRect.bottom + 1,
-          chevInsideStub:
-            chevRect.left >= stubRect.left - 1 &&
-            chevRect.right <= stubRect.right + 1 &&
-            chevRect.top >= stubRect.top - 1 &&
-            chevRect.bottom <= stubRect.bottom + 1,
-          verticalOverlap: badgeRect.top < chevRect.bottom && chevRect.top < badgeRect.bottom,
-          badgeLeftOfChev: badgeRect.right <= chevRect.left + 1,
-        };
+          const chev = stub?.querySelector(".flight-chev");
+          if (
+            !(stub instanceof HTMLElement) ||
+            !(badge instanceof HTMLElement) ||
+            !(chev instanceof SVGElement)
+          ) {
+            throw new Error(`Missing stub, deal badge (${expectedText}), or chevron`);
+          }
+          const stubRect = stub.getBoundingClientRect();
+          const badgeRect = badge.getBoundingClientRect();
+          const chevRect = chev.getBoundingClientRect();
+          const style = getComputedStyle(badge);
+          return {
+            backgroundColor: style.backgroundColor,
+            color: style.color,
+            badgeInsideStub:
+              badgeRect.left >= stubRect.left - 1 &&
+              badgeRect.right <= stubRect.right + 1 &&
+              badgeRect.top >= stubRect.top - 1 &&
+              badgeRect.bottom <= stubRect.bottom + 1,
+            chevInsideStub:
+              chevRect.left >= stubRect.left - 1 &&
+              chevRect.right <= stubRect.right + 1 &&
+              chevRect.top >= stubRect.top - 1 &&
+              chevRect.bottom <= stubRect.bottom + 1,
+            verticalOverlap: badgeRect.top < chevRect.bottom && chevRect.top < badgeRect.bottom,
+            badgeLeftOfChev: badgeRect.right <= chevRect.left + 1,
+          };
+        }, badgeText);
+
+    // First load plays a real card-rise entrance animation
+    await expectPlayingCardRise();
+
+    // 30% and 99% render filled green stamp with white text; 29% renders plain green text with transparent bg (zh).
+    // Wait for the stamp's landing scale animation to settle without a fixed sleep.
+    await expect(async () => {
+      expect(await inspectStubBadge("塞班", "省 30%")).toEqual({
+        backgroundColor: "rgb(4, 120, 87)",
+        color: "rgb(255, 255, 255)",
+        badgeInsideStub: true,
+        chevInsideStub: true,
+        verticalOverlap: true,
+        badgeLeftOfChev: true,
       });
-    expect(stubMetrics).toEqual({
+      expect(await inspectStubBadge("巴黎", "省 99%")).toEqual({
+        backgroundColor: "rgb(4, 120, 87)",
+        color: "rgb(255, 255, 255)",
+        badgeInsideStub: true,
+        chevInsideStub: true,
+        verticalOverlap: true,
+        badgeLeftOfChev: true,
+      });
+    }).toPass({ timeout: 5_000 });
+    expect(await inspectStubBadge("西雅圖", "省 29%")).toEqual({
+      backgroundColor: "rgba(0, 0, 0, 0)",
+      color: "rgb(4, 120, 87)",
       badgeInsideStub: true,
       chevInsideStub: true,
       verticalOverlap: true,
       badgeLeftOfChev: true,
     });
 
-    // Switching locale keeps entrance suppressed within the same /flights visit
+    // Switching locale keeps entrance suppressed within the same /flights visit, and 29%/30%/99% styling & stub fit hold in en
     await page.getByRole("button", { name: "切換為英文" }).click();
     await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
-    expect(await cardAnimNames()).not.toContain("flight-card-rise");
+    expect(await cardRiseAnimations()).toEqual([]);
+
+    expect(await inspectStubBadge("Saipan", "Save 30%")).toEqual({
+      backgroundColor: "rgb(4, 120, 87)",
+      color: "rgb(255, 255, 255)",
+      badgeInsideStub: true,
+      chevInsideStub: true,
+      verticalOverlap: true,
+      badgeLeftOfChev: true,
+    });
+    expect(await inspectStubBadge("Paris", "Save 99%")).toEqual({
+      backgroundColor: "rgb(4, 120, 87)",
+      color: "rgb(255, 255, 255)",
+      badgeInsideStub: true,
+      chevInsideStub: true,
+      verticalOverlap: true,
+      badgeLeftOfChev: true,
+    });
+    expect(await inspectStubBadge("Seattle", "Save 29%")).toEqual({
+      backgroundColor: "rgba(0, 0, 0, 0)",
+      color: "rgb(4, 120, 87)",
+      badgeInsideStub: true,
+      chevInsideStub: true,
+      verticalOverlap: true,
+      badgeLeftOfChev: true,
+    });
 
     // Navigating away to / and returning to /flights replays the entrance
     await page.getByRole("link", { name: "Sprout" }).click();
     await expect(page.getByRole("link", { name: "See all deals" })).toBeVisible();
     await page.getByRole("link", { name: "See all deals" }).click();
     await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
-    expect(await cardAnimNames()).toContain("flight-card-rise");
+    await expectPlayingCardRise();
 
     // Changing a filter inside the visit stops the entrance from replaying
     await page.getByRole("button", { name: /Filters/ }).click();
@@ -158,7 +239,7 @@ test.describe("Daily Flights board (desktop)", () => {
     await dialog.getByRole("button", { name: /Direct only/ }).click();
     await dialog.getByRole("button", { name: /Show \d+ deals?/ }).click();
     await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
-    expect(await cardAnimNames()).not.toContain("flight-card-rise");
+    expect(await cardRiseAnimations()).toEqual([]);
   });
 });
 
