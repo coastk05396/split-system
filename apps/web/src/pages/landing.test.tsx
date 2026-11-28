@@ -47,24 +47,26 @@ describe("public landing route", () => {
     const board = await screen.findByRole("region", { name: "今日浮動特價機票" });
     const cards = await within(board).findAllByRole("heading", { level: 2 });
     expect(cards.length).toBeLessThanOrEqual(5); // shared title + at most 4 cards
-    expect(board.textContent).not.toMatch(/東京成田|大阪關西|首爾仁川|直飛/);
-    for (const card of cards.slice(1)) expect(card.textContent).toMatch(/\d+ 筆/);
+    for (const card of cards.slice(1)) {
+      expect(card.textContent).not.toMatch(/東京成田|大阪關西|首爾仁川|直飛/);
+      expect(card.textContent).toMatch(/\d+ 筆/);
+    }
     // Same shared title block as /flights, as an h2 under the page's h1
     const title = within(board).getByRole("heading", { level: 2, name: "今天想飛去哪？" });
     expect(within(title).getByText("去哪")).toBeVisible();
     expect(within(board).getByText("BETA").className).toContain("bg-[#fef3c7]");
     expect(within(board).getByText("每天 08:00 更新")).toBeVisible();
     expect(board.textContent).not.toMatch(/•/);
-    // Same threshold as /flights: solid pill from 30%, plain text 15-29%, nothing below 15%
+    // Same threshold as /flights: stamp with flame from 30%, plain text 15-29%, nothing below 15%
     const pcts = (nodes: Element[]) =>
       nodes.map((n) => Number(/\d+/.exec(n.textContent)?.[0] ?? 0));
     const labels = [...board.querySelectorAll("span")].filter((n) =>
       /^省 \d+%$/.test(n.textContent),
     );
-    const pills = labels.filter((n) => n.className.includes("bg-fl-green"));
-    expect(pcts(pills).every((pct) => pct >= 30)).toBe(true);
+    const stamps = labels.filter((n) => n.querySelector("svg.lucide-flame") !== null);
+    expect(pcts(stamps).every((pct) => pct >= 30)).toBe(true);
     expect(
-      pcts(labels.filter((n) => !pills.includes(n))).every((pct) => pct >= 15 && pct < 30),
+      pcts(labels.filter((n) => !stamps.includes(n))).every((pct) => pct >= 15 && pct < 30),
     ).toBe(true);
     expect(api.dailyFlights).toBeDefined();
   });

@@ -92,11 +92,11 @@ const pageCount = () => screen.getByTestId("flights-count");
 
 const cityHeadings = () => screen.getAllByRole("heading", { level: 2 });
 
-/** The fare rows a card lists once expanded (none while collapsed). */
+/** The fare rows a card lists once expanded (none accessible while collapsed). */
 function rowsOf(card: HTMLElement): HTMLElement[] {
   const panelId = within(card).getByRole("button").getAttribute("aria-controls") ?? "";
   const panel = document.getElementById(panelId);
-  return panel === null ? [] : within(panel).getAllByRole("link");
+  return panel === null ? [] : within(panel).queryAllByRole("link");
 }
 
 async function openFilters(user: ReturnType<typeof userEvent.setup>) {
@@ -141,7 +141,7 @@ describe("daily flights page", () => {
     expect(screen.queryByText(/低價機票/)).toBeNull();
   });
 
-  it("shows one card per city from its cheapest fare, collapsed with a fare-count pill and no 直飛, and expands to every fare by price", async () => {
+  it("shows one card per city from its cheapest fare, two-line header open or closed with no 直飛, and expands to two-line fares with stop pills and no footnote", async () => {
     const user = userEvent.setup();
     setup();
     await screen.findAllByRole("heading", { level: 2 });
@@ -150,30 +150,36 @@ describe("daily flights page", () => {
     expect(cityOrder()).toEqual(["東京", "首爾", "大阪"]);
     const nrt = cityHeadings()[0] as HTMLElement;
     // Everything on the card belongs to the cheapest NRT fare (TPE, 樂桃航空, 5,680, 省 45%)
-    expect(nrt).toHaveTextContent("TPE ⇄ NRT");
+    expect(within(nrt).getByLabelText("TPE 到 NRT")).toBeVisible();
     expect(nrt).toHaveTextContent("樂桃航空");
     expect(nrt).toHaveTextContent("5,680");
     expect(nrt).toHaveTextContent("省 45%");
     // 4 fares pill; no directness while collapsed, no dates
-    const pill = within(nrt).getByText("4 筆");
-    expect(pill.className).toMatch(/bg-\[#f1eeea\].*text-fl-sub/);
+    expect(within(nrt).getByText("4 筆")).toBeVisible();
     expect(nrt).not.toHaveTextContent(/直飛|轉|成田/);
     expect(nrt.textContent).not.toMatch(/\d{1,2}\/\d{1,2}/);
     expect(document.querySelectorAll('svg[data-country="JP"]').length).toBe(2);
 
-    // Expand: header line reads 航空公司 · 直飛 · N 筆; all NRT-city fares, price ascending
+    // Collapsed fare links are out of the tab order
     const toggle = within(nrt).getByRole("button");
+    const panelId = toggle.getAttribute("aria-controls") ?? "";
+    const panel = document.getElementById(panelId) as HTMLElement;
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect([...panel.querySelectorAll("a")].every((a) => a.tabIndex === -1)).toBe(true);
+
+    // Expand: header keeps airline and fare-count pill with no 直飛; fares list price-ascending
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(rowsOf(nrt)).toHaveLength(0);
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(nrt).toHaveTextContent("樂桃航空 · 直飛 · 4 筆");
-    // Count is plain text when expanded, not the collapsed grey pill
-    expect(nrt.querySelector('[class*="bg-[#f1eeea]"]')).toBeNull();
+    expect(panel).toHaveAttribute("aria-hidden", "false");
+    expect(nrt).toHaveTextContent("樂桃航空");
+    expect(within(nrt).getByText("4 筆")).toBeVisible();
+    expect(nrt).not.toHaveTextContent(/直飛/);
     const card = nrt.closest(".flight-card") as HTMLElement;
-    expect(card.className).toContain("border-[#c4e3d3]");
-    expect(card.className).toContain("overflow-hidden");
+    expect(card).toHaveAttribute("data-open", "true");
     const rows = rowsOf(nrt);
+    expect(rows.every((a) => a.tabIndex === 0)).toBe(true);
     expect(rows.map((r) => r.getAttribute("href"))).toEqual([
       "/api/v1/flights/go?origin=TPE&dest=NRT&outDate=2026-12-10&inDate=2026-12-14&lang=zh-TW",
       "/api/v1/flights/go?origin=TPE&dest=HND&outDate=2027-03-05&inDate=2027-03-09&lang=zh-TW",
@@ -181,27 +187,27 @@ describe("daily flights page", () => {
       "/api/v1/flights/go?origin=TPE&dest=NRT&outDate=2027-01-12&inDate=2027-01-16&lang=zh-TW",
     ]);
     expect(rows[0]).toHaveTextContent("12/10–12/14");
-    expect(rows[0]).toHaveTextContent("桃園出發 · 樂桃航空 · 直飛");
+    expect(rows[0]).toHaveTextContent("直飛");
+    expect(rows[0]).toHaveTextContent("桃園 · 樂桃航空");
+    expect(rows[0]).not.toHaveTextContent(/出發/);
     expect(rows[0]).toHaveTextContent("NT$5,680");
     expect(rows[1]).toHaveTextContent("03/05–03/09");
-    expect(rows[1]).toHaveTextContent("桃園出發 · 中華航空 · 直飛");
-    expect(rows[2]).toHaveTextContent("高雄出發 · 台灣虎航 · 轉 1");
+    expect(rows[1]).toHaveTextContent("桃園 · 中華航空");
+    expect(rows[2]).toHaveTextContent("轉 1");
+    expect(rows[2]).toHaveTextContent("高雄 · 台灣虎航");
     expect(rows[3]).toHaveTextContent("01/12–01/16");
-    expect(rows[3]).toHaveTextContent("桃園出發");
+    expect(rows[3]).toHaveTextContent("桃園 · 中華航空");
     // The route chip stays on the card header, never on rows
     expect(rows.every((r) => !/⇄|→/.test(r.textContent))).toBe(true);
-    // First row is mint, others white, separated by dashed hairlines
-    expect(rows[0]?.closest("li")).toHaveClass("bg-fl-tint", "border-dashed");
-    expect(rows[1]?.closest("li")).toHaveClass("bg-white", "border-dashed");
-    // Footer note; 4 fares fit so there is no 看全部 button
-    expect(
-      screen.getByText("點日期前往 Trip.com · 折扣是與此航線的典型高價相比，結帳價格以訂票頁為準"),
-    ).toBeVisible();
+    // Footnote is gone; 4 fares fit so there is no 看全部 button
+    expect(screen.queryByText(/點日期前往 Trip\.com/)).toBeNull();
     expect(screen.queryByRole("button", { name: /看全部/ })).toBeNull();
 
     // Collapse again
     await user.click(toggle);
     expect(rowsOf(nrt)).toHaveLength(0);
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect([...panel.querySelectorAll("a")].every((a) => a.tabIndex === -1)).toBe(true);
   });
 
   it("counts fares (not cities), has no sort control, lists cards cheapest first, and keeps fares price-ascending inside a card", async () => {
@@ -271,7 +277,7 @@ describe("daily flights page", () => {
     expect(pageCount()).toHaveTextContent(/^2 筆$/);
     expect(screen.queryByText("首爾")).toBeNull();
     const nrt = cityHeadings().find((h) => h.textContent.includes("東京")) as HTMLElement;
-    expect(nrt).toHaveTextContent("KHH ⇄ NRT");
+    expect(within(nrt).getByLabelText("KHH 到 NRT")).toBeVisible();
     await user.click(within(nrt).getByRole("button"));
     const rows = rowsOf(nrt);
     expect(rows).toHaveLength(1);
@@ -354,8 +360,8 @@ describe("daily flights page", () => {
     expect(screen.queryByRole("group", { name: /^(行程|Trip)$/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^(來回|單程|Round-trip|One-way)$/ })).toBeNull();
     expect(cityOrder()).toEqual(["東京", "首爾", "大阪"]);
-    expect(screen.getAllByText(/⇄/).length).toBe(3);
-    expect(screen.queryByText(/→/)).toBeNull();
+    expect(screen.getAllByLabelText(/ 到 /).length).toBe(3);
+    expect(screen.queryByText(/⇄|→/)).toBeNull();
     expect(screen.queryByTestId("flights-top-bar")).toBeNull();
     expect(screen.queryByRole("group", { name: "目的地" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^(日本|韓國|東南亞|港澳|長程)$/ })).toBeNull();
@@ -372,9 +378,12 @@ describe("daily flights page", () => {
     const card = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
     expect(card).toHaveTextContent("捷星航空 + 樂桃航空");
     await user.click(within(card).getByRole("button"));
-    expect(card).toHaveTextContent("捷星航空 + 樂桃航空 · 直飛 · 2 筆");
-    expect(rowsOf(card)[0]).toHaveTextContent("桃園出發 · 捷星航空 + 樂桃航空 · 直飛");
-    expect(rowsOf(card)[1]).toHaveTextContent("桃園出發 · 台灣虎航 · 直飛");
+    expect(card).toHaveTextContent("捷星航空 + 樂桃航空");
+    expect(card).not.toHaveTextContent(/直飛/);
+    expect(rowsOf(card)[0]).toHaveTextContent("桃園 · 捷星航空 + 樂桃航空");
+    expect(rowsOf(card)[0]).toHaveTextContent("直飛");
+    expect(rowsOf(card)[1]).toHaveTextContent("桃園 · 台灣虎航");
+    expect(rowsOf(card)[1]).toHaveTextContent("直飛");
 
     await user.click(screen.getByRole("button", { name: "切換為英文" }));
     await screen.findByRole("heading", { level: 1, name: "Where to fly today?" });
@@ -382,8 +391,9 @@ describe("daily flights page", () => {
     // Switching language re-collapses the card
     await user.click(within(cityHeadings()[0] as HTMLElement).getByRole("button"));
     expect(rowsOf(cityHeadings()[0] as HTMLElement)[0]).toHaveTextContent(
-      "From Taoyuan · Jetstar + Peach · Nonstop",
+      "Taoyuan · Jetstar + Peach",
     );
+    expect(rowsOf(cityHeadings()[0] as HTMLElement)[0]).toHaveTextContent("Nonstop");
   });
 
   it("lists every carrier of multi-airline fares as an airline option, and filtering by any of them keeps the fare", async () => {
@@ -418,7 +428,9 @@ describe("daily flights page", () => {
   it("uses short airline names on City Cards and rows while keeping full names in the airline filter", async () => {
     const user = userEvent.setup();
     const { api } = setup();
-    setItems(api, [fare("sq-z2", { dest: "SIN", region: "sea", priceTwd: 6000, airlines: ["SQ", "Z2"] })]);
+    setItems(api, [
+      fare("sq-z2", { dest: "SIN", region: "sea", priceTwd: 6000, airlines: ["SQ", "Z2"] }),
+    ]);
     const card = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
     expect(card).toHaveTextContent("新航 + 菲亞航");
     await user.click(within(card).getByRole("button"));
@@ -474,9 +486,9 @@ describe("daily flights page", () => {
     [14, null],
     [15, "text"],
     [29, "text"],
-    [30, "solid"],
-    [70, "solid"],
-  ] as const)("draws a %i%% discount as %s on the card", async (pct, kind) => {
+    [30, "stamp"],
+    [70, "stamp"],
+  ] as const)("draws a %i%% discount as %s on the card stub", async (pct, kind) => {
     const { api } = setup();
     setItems(api, [fare("d", { dest: "NRT", priceTwd: 3000, discountPct: pct })]);
     await screen.findAllByRole("heading", { level: 2 });
@@ -486,21 +498,16 @@ describe("daily flights page", () => {
       return;
     }
     const badge = within(card).getByText(`省 ${String(pct)}%`);
-    if (kind === "solid") {
-      expect(badge.className).toMatch(/rounded-full.*bg-fl-green.*font-bold.*text-white/);
-      expect(flameIn(badge)?.getAttribute("class")).toContain("text-fl-green");
+    if (kind === "stamp") {
+      expect(flameIn(badge)).not.toBeNull();
     } else {
       expect(flameIn(card)).toBeNull();
     }
-    expect(badge.className).toContain("text-[11px]"); // smaller than the 26px price
-    if (kind === "text") {
-      expect(badge.className).toContain("text-fl-green");
-      expect(badge.className).not.toContain("bg-");
-    }
-    expect(within(card).getByText("3,000").className).toContain("text-[26px]");
+    // Badge sits on the chevron's line inside the stub
+    expect(badge.parentElement?.querySelector("svg.lucide-chevron-down")).not.toBeNull();
   });
 
-  it("applies the 15/30 thresholds on expanded rows too, with a smaller badge", async () => {
+  it("applies the 15/30 thresholds on expanded rows too", async () => {
     const user = userEvent.setup();
     const { api } = setup();
     setItems(
@@ -519,43 +526,40 @@ describe("daily flights page", () => {
     const rows = rowsOf(cityHeadings()[0] as HTMLElement);
     const badge = (row: HTMLElement | undefined, pct: number) =>
       within(row as HTMLElement).queryByText(`省 ${String(pct)}%`);
-    expect(badge(rows[0], 70)?.className).toMatch(/bg-fl-green.*text-\[11px\]/);
     expect(flameIn(badge(rows[0], 70) as HTMLElement)).not.toBeNull();
-    expect(badge(rows[1], 30)?.className).toContain("bg-fl-green");
     expect(flameIn(badge(rows[1], 30) as HTMLElement)).not.toBeNull();
+    expect(badge(rows[2], 29)).not.toBeNull();
     expect(flameIn(rows[2] as HTMLElement)).toBeNull();
-    expect(badge(rows[2], 29)?.className).toMatch(/text-fl-green/);
-    expect(badge(rows[2], 29)?.className).not.toContain("bg-");
-    expect(badge(rows[3], 15)?.className).not.toContain("bg-");
+    expect(badge(rows[3], 15)).not.toBeNull();
+    expect(flameIn(rows[3] as HTMLElement)).toBeNull();
     expect(rows[4]).not.toHaveTextContent("省");
   });
 
-  it("draws 直飛 only in the expanded state: 直飛 / 轉 N on rows, never on a collapsed card", async () => {
+  it("shows 轉 N in the header only when the cheapest fare connects, never 直飛, and shows stop pills beside dates on expanded rows", async () => {
     const user = userEvent.setup();
     setup();
     await screen.findAllByRole("heading", { level: 2 });
-    expect(screen.queryByText(/直飛|Nonstop|轉/)).toBeNull();
     for (const card of cityHeadings()) {
+      expect(card).not.toHaveTextContent(/直飛|Nonstop|轉/);
       await user.click(within(card).getByRole("button"));
-      expect(card).toHaveTextContent(/ · 直飛 · \d 筆|轉 \d · \d 筆/);
+      expect(card).not.toHaveTextContent(/直飛|轉/);
       for (const row of rowsOf(card)) {
-        const detail = row.querySelector(".fare-row-detail") as HTMLElement;
-        expect(detail.textContent).toMatch(/出發 · .+ · (直飛|轉 \d)$/);
-        // Origin is always named; dots are decoration only
-        expect(detail.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
+        expect(row.textContent).not.toMatch(/出發|From/);
+        expect(row).toHaveTextContent(/(直飛|轉 \d)/);
       }
     }
     const stopRows = screen.getAllByRole("link").filter((a) => /轉/.test(a.textContent));
-    expect(stopRows.map((a) => a.querySelector(".fare-row-detail")?.textContent)).toEqual([
-      "高雄出發 · 台灣虎航 · 轉 1",
-    ]);
-    const stop = within(stopRows[0] as HTMLElement).getByText("轉 1");
-    expect(stop.className).toMatch(/font-bold.*text-\[#92400e\]/);
-    const direct = within(rowsOf(cityHeadings()[0] as HTMLElement)[0] as HTMLElement).getByText(
-      "直飛",
-    );
-    expect(direct.className).toMatch(/font-bold.*text-fl-green/);
-    expect(cityHeadings()[0]).toHaveTextContent("樂桃航空 · 直飛 · 4 筆");
+    expect(stopRows).toHaveLength(1);
+    expect(stopRows[0]).toHaveTextContent("轉 1");
+    expect(stopRows[0]).toHaveTextContent("高雄 · 台灣虎航");
+  });
+
+  it("shows 轉 N in the header when the cheapest fare connects, and never 直飛", async () => {
+    const { api } = setup();
+    setItems(api, [fare("conn", { dest: "FUK", priceTwd: 7000, transfers: 1 })]);
+    const fuk = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
+    expect(fuk).toHaveTextContent("轉 1");
+    expect(fuk).not.toHaveTextContent("直飛");
   });
 
   it("formats fare dates as MM/DD–MM/DD, and same-day MM/DD", async () => {
@@ -586,10 +590,10 @@ describe("daily flights page", () => {
     ]);
     await screen.findAllByRole("heading", { level: 2 });
     await user.click(within(cityHeadings()[0] as HTMLElement).getByRole("button"));
-    const dates = rowsOf(cityHeadings()[0] as HTMLElement).map(
-      (r) => r.querySelector(".fare-row-date")?.textContent,
-    );
-    expect(dates).toEqual(["12/09–12/12", "12/28–01/03", "12/09"]);
+    const rows = rowsOf(cityHeadings()[0] as HTMLElement);
+    expect(within(rows[0] as HTMLElement).getByText("12/09–12/12")).toBeVisible();
+    expect(within(rows[1] as HTMLElement).getByText("12/28–01/03")).toBeVisible();
+    expect(within(rows[2] as HTMLElement).getByText("12/09")).toBeVisible();
   });
 
   it("caps an expanded card at 5 fares with a 看全部 N 筆 footer that expands and collapses", async () => {
@@ -614,7 +618,6 @@ describe("daily flights page", () => {
     expect(card).toHaveTextContent("7 筆");
 
     const more = screen.getByRole("button", { name: "看全部 7 筆" });
-    expect(more.className).toMatch(/border-dashed.*bg-white.*font-bold.*text-fl-green/);
     await user.click(more);
     expect(rowsOf(card)).toHaveLength(7);
     expect(rowsOf(card)[6]).toHaveTextContent("12/16–12/20");
@@ -631,13 +634,13 @@ describe("daily flights page", () => {
     ["LHR", "longhaul"],
   ] as const satisfies readonly (readonly [string, FlightRegion])[];
   it.each(chipCases)(
-    "renders the %s (%s) route chip in the single orange chip style",
+    "renders the %s (%s) route chip with an accessible label and orange chip style",
     async (dest, region) => {
       const { api } = setup();
       setItems(api, [fare("x", { dest, region, priceTwd: 5000 })]);
       await screen.findAllByRole("heading", { level: 2 });
-      const chip = within(cityHeadings()[0] as HTMLElement).getByText(`TPE ⇄ ${dest}`);
-      expect(chip).toHaveClass("bg-[#ffedd5]", "text-[#9a3412]", "rounded-full", "font-bold");
+      const chip = within(cityHeadings()[0] as HTMLElement).getByLabelText(`TPE 到 ${dest}`);
+      expect(chip).toHaveClass("bg-[#ffedd5]", "text-[#9a3412]", "rounded-full");
     },
   );
 
@@ -663,18 +666,18 @@ describe("daily flights page", () => {
     expect(nrt).toHaveTextContent("Peach");
     expect(nrt).toHaveTextContent("Save 45%");
     expect(nrt).toHaveTextContent("4 fares");
+    expect(within(nrt).getByLabelText("TPE to NRT")).toBeVisible();
     expect(nrt).not.toHaveTextContent(/Nonstop/);
     await user.click(within(nrt).getByRole("button"));
-    expect(nrt).toHaveTextContent("Peach · Nonstop · 4 fares");
+    expect(nrt).not.toHaveTextContent(/Nonstop/);
     expect(rowsOf(nrt)[0]).toHaveAttribute("href", expect.stringContaining("lang=en"));
     expect(rowsOf(nrt)[0]).toHaveTextContent("12/10–12/14");
-    expect(rowsOf(nrt)[0]).toHaveTextContent("From Taoyuan · Peach · Nonstop");
-    expect(rowsOf(nrt)[2]).toHaveTextContent("From Kaohsiung · Tigerair · 1 stop");
-    expect(
-      screen.getByText(
-        "Tap a date to open Trip.com · Discounts compare against this route's typical high price; checkout prices follow the booking page",
-      ),
-    ).toBeVisible();
+    expect(rowsOf(nrt)[0]).toHaveTextContent("Nonstop");
+    expect(rowsOf(nrt)[0]).toHaveTextContent("Taoyuan · Peach");
+    expect(rowsOf(nrt)[0]).not.toHaveTextContent(/From/);
+    expect(rowsOf(nrt)[2]).toHaveTextContent("1 stop");
+    expect(rowsOf(nrt)[2]).toHaveTextContent("Kaohsiung · Tigerair");
+    expect(screen.queryByText(/Tap a date to open Trip\.com/)).toBeNull();
   });
 
   it("uses singular English counts: 1 fare, 2 stops", async () => {
@@ -772,7 +775,7 @@ describe("daily flights page", () => {
       setItems(api, items);
       const card = cardOf((await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement);
       expect(nonstopLink(card)).toBeNull();
-      expect(card).not.toHaveTextContent(/直飛|Nonstop/);
+      expect(within(card).getByRole("heading", { level: 2 })).not.toHaveTextContent(/直飛|Nonstop/);
     });
 
     it("labels the line Nonstop NT$x in English", async () => {
@@ -917,7 +920,7 @@ describe("daily flights page", () => {
         expect(screen.queryByText("ZZZ")).toBeNull();
       }
       await chooseArea(user, "全部");
-      expect(screen.getByText("ZZZ")).toBeVisible();
+      expect(screen.getByRole("heading", { level: 2, name: /ZZZ/ })).toBeVisible();
     });
 
     it("counts every area with the other active filters applied", async () => {
@@ -1054,23 +1057,22 @@ describe("daily flights page", () => {
     expect(await screen.findByRole("button", { name: "關閉篩選" })).toBeVisible();
   });
 
-  it("never ellipsizes the expanded date or detail lines and keeps the price column from shrinking", async () => {
+  it("keeps the fare date line single-line and truncates only the airline on the detail line", async () => {
     const user = userEvent.setup();
     setup();
 
     const firstCard = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
     await user.click(within(firstCard).getByRole("button"));
     const row = rowsOf(firstCard)[0] as HTMLElement;
-    for (const line of [".fare-row-date", ".fare-row-detail"]) {
-      const el = row.querySelector(line) as HTMLElement;
-      expect(el).not.toHaveClass("truncate");
-      expect(el).not.toHaveClass("whitespace-nowrap");
-    }
-    expect(row.querySelector(".fare-row-detail")).toHaveClass("flex-wrap");
-    const priceColumn = within(row).getByText("NT$").closest("span.flex-col")?.parentElement;
-    expect(priceColumn).toHaveClass("shrink-0");
-    // The 28px circular external-link icon is decoration
-    expect(row.querySelector('span[aria-hidden="true"].size-7')).not.toBeNull();
+    const dateLine = row.querySelector(".fare-row-date") as HTMLElement;
+    const detailLine = row.querySelector(".fare-row-detail") as HTMLElement;
+    expect(dateLine).not.toHaveClass("flex-wrap");
+    expect(detailLine).toHaveClass("whitespace-nowrap");
+    expect(detailLine).not.toHaveClass("flex-wrap");
+    expect(within(detailLine).getByText("樂桃航空")).toHaveClass("truncate");
+    expect(within(detailLine).getByText("桃園")).not.toHaveClass("truncate");
+    // The 32px circular external-link icon is decoration
+    expect(row.querySelector('span[aria-hidden="true"].size-8')).not.toBeNull();
   });
 
   it("prevents mobile grid/sheet clipping and shows only the update date in the footer", async () => {
@@ -1082,17 +1084,16 @@ describe("daily flights page", () => {
     const listItem = firstCard.closest("li");
     expect(list).toHaveClass("grid-cols-1", "md:grid-cols-2");
     expect(listItem).toHaveClass("min-w-0");
-    // City shrinks/truncates inside the row; the route chip stays intact and wraps instead of collapsing
+    // City shrinks/truncates inside the row; the route chip stays intact on the same line
     const city = firstCard.querySelector(".flight-card-city");
     expect(city?.className).toContain("truncate");
-    expect(city).toHaveClass("min-w-0", "max-w-full");
+    expect(city).toHaveClass("min-w-0");
     expect(city).not.toHaveClass("shrink-0");
-    expect(firstCard.querySelector(".flight-card-route")).toHaveClass("shrink-0");
-    expect(firstCard.querySelector(".flight-card-route")).not.toHaveClass("truncate");
-    expect(firstCard.querySelector(".flight-card-route")?.parentElement).toHaveClass("flex-wrap");
-    // Airline ellipsizes before it can push the price column; the price column never shrinks
+    const route = within(firstCard).getByLabelText("TPE 到 NRT");
+    expect(route).toHaveClass("shrink-0");
+    expect(route).not.toHaveClass("truncate");
+    // Airline ellipsizes before it can push the price stub
     expect(within(firstCard).getByText("樂桃航空").className).toContain("truncate");
-    expect(within(firstCard).getByText("NT$").closest("span.flex-col")).toHaveClass("shrink-0");
     // Footer carries only the digest date (no tagline, no disclaimer)
     expect(screen.getByText("11/16 更新")).toBeVisible();
     expect(screen.queryByText(/參考價格為浮動/)).toBeNull();

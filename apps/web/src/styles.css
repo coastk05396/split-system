@@ -31,8 +31,9 @@
   --font-serif-tc: "Noto Serif TC", "Noto Sans TC", serif;
   --font-num: "Newsreader", "Noto Serif TC", serif;
 
-  /* Flights board: Noto Sans TC first (loaded in index.html), as in the v3 mocks. */
+  /* Flights board: Noto Sans TC and IBM Plex Mono (loaded in index.html). */
   --font-flights: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --font-fl-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --font-sans:
     "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
@@ -1473,8 +1474,17 @@ body::before {
   .flight-city-grid > li > .flight-card {
     flex: 1;
   }
-  .flight-city-grid > li:nth-child(odd):has(+ li > .flight-card[data-open]),
-  .flight-city-grid > li:nth-child(odd):has(> .flight-card[data-open]) + li {
+  .flight-city-grid > li:nth-child(odd):has(+ li > .flight-card[data-open="true"]),
+  .flight-city-grid > li:nth-child(odd):has(> .flight-card[data-open="true"]) + li {
     align-self: start;
   }
+}
+
+.flight-tear::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-top: 1.5px dashed #c9dad1;
 }

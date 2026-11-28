@@ -77,3 +77,70 @@ test.describe("Daily Flights board (desktop)", () => {
     });
   });
 });
+
+test.describe("Daily Flights board (phone 390px)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("keeps each expanded fare to two lines in Chinese and English", async ({ page }) => {
+    const phoneBoard = {
+      date: "2026-11-26",
+      updatedAt: "2026-11-26T00:00:00Z",
+      items: [
+        {
+          id: "khh-cju",
+          origin: "KHH",
+          dest: "CJU",
+          region: "kr",
+          outDate: "2026-12-05",
+          inDate: "2026-12-12",
+          priceTwd: 4308,
+          discountPct: 31,
+          tag: "steal",
+          airlines: ["IT", "SQ"],
+          transfers: 0,
+        },
+        {
+          id: "tpe-cju",
+          origin: "TPE",
+          dest: "CJU",
+          region: "kr",
+          outDate: "2027-01-07",
+          inDate: "2027-01-13",
+          priceTwd: 5100,
+          discountPct: 18,
+          tag: "below_market",
+          airlines: ["TW"],
+          transfers: 1,
+        },
+      ],
+    };
+    await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: phoneBoard }));
+    await page.goto("/flights");
+    await expect(page.getByRole("heading", { name: /濟州島/ })).toBeVisible();
+
+    const assertTwoLineFares = async () => {
+      const card = page.locator(".flight-card").first();
+      await card.getByRole("button").click();
+      const rows = card.locator(".fare-row-date");
+      await expect(rows).toHaveCount(2);
+      for (const selector of [".fare-row-date", ".fare-row-detail"]) {
+        const els = card.locator(selector);
+        const count = await els.count();
+        for (let i = 0; i < count; i++) {
+          const metrics = await els.nth(i).evaluate((el) => {
+            const style = getComputedStyle(el);
+            const lh = Number.parseFloat(style.lineHeight);
+            const h = el.getBoundingClientRect().height;
+            return { h, lh };
+          });
+          expect(metrics.h).toBeLessThanOrEqual(metrics.lh + 2);
+        }
+      }
+    };
+
+    await assertTwoLineFares();
+    await page.getByRole("button", { name: "切換為英文" }).click();
+    await expect(page.getByRole("heading", { name: /Jeju/ })).toBeVisible();
+    await assertTwoLineFares();
+  });
+});
