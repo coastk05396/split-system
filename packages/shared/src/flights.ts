@@ -68,7 +68,7 @@ export interface DestinationMeta {
   region: FlightRegion;
   /** Set on every Long-haul airport (exactly one sub-region), absent elsewhere. */
   subRegion?: LonghaulSubRegion;
-  /** Static typical-high round-trip price in TWD, used only by the curated fallback board; new cities need none. */
+  /** Legacy static reference price in TWD kept on existing catalog entries; not used for Deal Signal scoring (ADR 0018). */
   baselineTwd?: number;
 }
 
