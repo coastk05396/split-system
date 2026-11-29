@@ -31,8 +31,9 @@
   --font-serif-tc: "Noto Serif TC", "Noto Sans TC", serif;
   --font-num: "Newsreader", "Noto Serif TC", serif;
 
-  /* Flights board: Noto Sans TC first (loaded in index.html), as in the v3 mocks. */
+  /* Flights board: Noto Sans TC and IBM Plex Mono (loaded in index.html). */
   --font-flights: "Noto Sans TC", system-ui, -apple-system, sans-serif;
+  --font-fl-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   --font-sans:
     "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
@@ -1391,7 +1392,6 @@ body::before {
 /* GPU-composited avatar stack spread & pointer-isolated hover nudges. */
 .avatar-stack-item,
 .hover-nudge-x,
-.flight-card-plane,
 .stats-cat-icon {
   transition: transform 180ms var(--ease-spring);
 }
@@ -1422,9 +1422,6 @@ body::before {
   .flight-marquee:hover .flight-marquee-track {
     animation-play-state: paused;
   }
-  .flight-card:hover .flight-card-plane {
-    transform: translateX(2px);
-  }
   .stats-cat-btn:hover .stats-cat-icon {
     transform: scale(1.05);
   }
@@ -1450,22 +1447,26 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .avatar-stack-item,
   .hover-nudge-x,
-  .flight-card-plane,
   .stats-cat-icon {
     transition: none;
   }
   .group:active .avatar-stack-item:nth-child(n),
   .group:hover .avatar-stack-item:nth-child(n),
   .group:hover .hover-nudge-x,
-  .flight-card:hover .flight-card-plane,
   .stats-cat-btn:hover .stats-cat-icon {
     transform: none;
   }
 }
 
-/* Desktop: City Cards in a row share the taller one's height (a Nonstop Fare line adds one), except
-   beside an open card, which would leave its neighbour a tall empty box. */
-@media (min-width: 48rem) {
+/* Column count follows available board width so cards stay >= 360px when two columns appear. */
+.flight-city-grid {
+  container: flight-city-grid / inline-size;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+}
+
+/* Two-column rows: collapsed cards share the taller one's height (e.g. a Nonstop Fare line),
+   except beside an open card, which would leave its neighbour a tall empty box. */
+@container flight-city-grid (min-width: 732px) {
   .flight-city-grid > li {
     display: flex;
     flex-direction: column;
@@ -1473,8 +1474,289 @@ body::before {
   .flight-city-grid > li > .flight-card {
     flex: 1;
   }
-  .flight-city-grid > li:nth-child(odd):has(+ li > .flight-card[data-open]),
-  .flight-city-grid > li:nth-child(odd):has(> .flight-card[data-open]) + li {
+  .flight-city-grid > li:nth-child(odd):has(+ li > .flight-card[data-open="true"]),
+  .flight-city-grid > li:nth-child(odd):has(> .flight-card[data-open="true"]) + li {
     align-self: start;
+  }
+}
+
+.flight-tear::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  border-top: 1.5px dashed #c9dad1;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 160ms var(--ease-out);
+}
+
+/* Boarding-pass City Card motion (#239). */
+.flight-card {
+  container: flight-card / inline-size;
+  scroll-margin-bottom: 16px;
+  transition: box-shadow 300ms var(--ease-out);
+}
+/* Carrier keeps >= 2em so a trailing count pill wraps onto the clipped second line before carrier collapses. */
+.flight-card-carrier {
+  flex: 1 1 2em;
+  min-width: 2em;
+  max-width: max-content;
+}
+/* Spacious header/stub padding and gaps only when the card itself is wide enough (>= 420px). */
+@container flight-card (min-width: 420px) {
+  .flight-head-main {
+    gap: 12px;
+    padding: 16px 12px 16px 14px;
+  }
+  .flight-head-row {
+    gap: 8px;
+  }
+  .flight-card-meta {
+    column-gap: 8px;
+  }
+  .flight-card-route {
+    padding-inline: 9px;
+  }
+  .flight-card-count {
+    padding-inline: 8px;
+  }
+  .flight-stub {
+    padding: 16px 14px 13px 12px;
+  }
+}
+/* Compact stub price and column/row gaps on narrow cards (<= 336px covers 320-375px phones) so route codes and 2em labels fit. */
+@container flight-card (max-width: 336px) {
+  .flight-head-main {
+    gap: 6px;
+    padding-left: 10px;
+    padding-right: 6px;
+  }
+  .flight-head-text,
+  .flight-head-row,
+  .flight-card-meta {
+    gap: 4px;
+  }
+  .flight-card-city {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .flight-card-route {
+    padding-inline: 8px;
+  }
+  .flight-stub {
+    padding-left: 8px;
+    padding-right: 10px;
+  }
+  .flight-stub-price-num {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  .flight-stub-meta {
+    gap: 4px;
+  }
+  .flight-stub .flight-stamp {
+    gap: 2px;
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .flight-stub .flight-stamp-flame {
+    width: 12px;
+    height: 12px;
+  }
+  .flight-stub .flight-chev {
+    width: 16px;
+    height: 16px;
+  }
+}
+/* Three-line header on cards narrower than a 360px phone card (320px at 360px viewport -> <= 319px). */
+@container flight-card (max-width: 319px) {
+  .flight-head-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .flight-card-city {
+    flex: 1 0 100%;
+  }
+  .flight-card-count {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  :has([data-bottom-nav]) .flight-card {
+    scroll-margin-bottom: calc(85px + env(safe-area-inset-bottom));
+  }
+}
+.flight-head {
+  transition: transform 220ms var(--ease-out);
+}
+.flight-head:active:not(:disabled) {
+  transform: scale(0.985);
+  transition-duration: 100ms;
+}
+.flight-chev {
+  transition: transform 260ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-chev {
+  transform: rotate(180deg);
+}
+.flight-panel {
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-panel {
+  transition: grid-template-rows 320ms var(--ease-drawer);
+}
+.flight-card[data-open="true"] .flight-tear::before {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 300ms var(--ease-out) 40ms;
+}
+.flight-notch {
+  transform: scale(0);
+  transition: transform 160ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-notch {
+  transform: scale(1);
+  transition: transform 260ms var(--ease-poke) 60ms;
+}
+.flight-row {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 120ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    background-color 120ms var(--ease-out);
+}
+.flight-card[data-open="true"] .flight-row {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 260ms var(--ease-out),
+    background-color 120ms var(--ease-out);
+  transition-delay: calc(90ms + var(--i, 0) * 45ms);
+}
+@keyframes flight-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.flight-row-extra {
+  animation: flight-row-enter 260ms var(--ease-out) both;
+  animation-delay: calc(var(--extra-i, 0) * 45ms);
+}
+.flight-row:active {
+  background-color: #ecfdf5;
+  transition-delay: 0ms;
+}
+.flight-go {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+.flight-row:active .flight-go {
+  transform: translate(2px, -2px);
+  background-color: var(--color-fl-ink);
+  border-color: var(--color-fl-ink);
+  color: #ffffff;
+  transition-duration: 100ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .flight-row:hover {
+    background-color: #f6fbf8;
+  }
+  .flight-row:hover .flight-go {
+    transform: translate(1px, -1px);
+  }
+}
+
+/* One-time entrance per page load: cards rise, route arrows draw, steal stamps land. */
+@keyframes flight-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes flight-arrow-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes flight-stamp-land {
+  from {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.flight-intro .flight-card {
+  animation: flight-card-rise 560ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--n, 0) * 70ms);
+}
+.flight-intro .flight-arrow {
+  animation: flight-arrow-draw 520ms var(--ease-out-expo) both;
+  animation-delay: calc(200ms + var(--n, 0) * 70ms);
+}
+.flight-intro .flight-stub .flight-stamp {
+  animation: flight-stamp-land 380ms var(--ease-poke) both;
+  animation-delay: calc(560ms + var(--n, 0) * 70ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes flight-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .flight-intro .flight-card,
+  .flight-intro .flight-stub .flight-stamp,
+  .flight-row-extra {
+    animation-name: flight-fade;
+  }
+  .flight-row-extra {
+    animation-delay: 0ms;
+  }
+  .flight-intro .flight-arrow {
+    animation: none;
+  }
+  .flight-head:active:not(:disabled),
+  .flight-row:active .flight-go,
+  .flight-row:hover .flight-go {
+    transform: none;
+  }
+  .flight-panel,
+  .flight-card[data-open="true"] .flight-panel,
+  .flight-chev,
+  .flight-notch,
+  .flight-card[data-open="true"] .flight-notch,
+  .flight-tear::before,
+  .flight-card[data-open="true"] .flight-tear::before {
+    transition: none;
+  }
+  .flight-row,
+  .flight-card[data-open="true"] .flight-row {
+    transform: none;
+    transition: opacity 120ms var(--ease-out);
+    transition-delay: 0ms;
+  }
+  .flight-notch {
+    transform: none;
+  }
+  .flight-tear::before {
+    clip-path: none;
   }
 }

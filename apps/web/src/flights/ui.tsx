@@ -9,9 +9,9 @@ import {
   type TripComAffiliateConfig,
 } from "@split/shared";
 import { ExternalLink } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useDeps } from "../app/AppProviders.js";
-import { t } from "../i18n/messages.js";
+import { getLocale, t } from "../i18n/messages.js";
 
 /** Builds our stateless same-origin redirect path to localized booking search results. */
 export function tripGoHref(item: DailyFlightItem, lang: Language, nonstopOnly = false): string {
@@ -171,4 +171,49 @@ export { PublicHeader } from "./PublicHeader.js";
 export function flightsUpdatedNote(date: string, isFallback: boolean): string {
   const short = date.length >= 10 ? date.slice(5).replace("-", "/") : date;
   return t(isFallback ? "flights.updatedSample" : "flights.updatedAt", { date: short });
+}
+
+type FlightIntroScope = "flights" | "landing";
+const playedFlightIntros = new Set<FlightIntroScope>();
+
+/** Plays the card entrance once per route visit (survives filter/locale remounts; resets when leaving). */
+export function useFlightBoardIntro(
+  scope: FlightIntroScope,
+  ready: boolean,
+): readonly [boolean, () => void] {
+  const [suppressed, setSuppressed] = useState(() => playedFlightIntros.has(scope));
+  const mountLocaleRef = useRef(getLocale());
+
+  useEffect(() => {
+    const mountLocale = mountLocaleRef.current;
+    return () => {
+      // LocaleProvider keys its subtree on locale when switching languages (updating getLocale()
+      // before unmount). Keep the visit suppressed across that remount, and reset on route leave.
+      if (getLocale() === mountLocale) {
+        playedFlightIntros.delete(scope);
+      }
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    if (!ready || suppressed || playedFlightIntros.has(scope)) return;
+    const markTimer = window.setTimeout(() => {
+      playedFlightIntros.add(scope);
+    }, 0);
+    return () => {
+      window.clearTimeout(markTimer);
+    };
+  }, [scope, ready, suppressed]);
+
+  function stopIntro() {
+    playedFlightIntros.add(scope);
+    setSuppressed(true);
+  }
+
+  return [ready && !suppressed, stopIntro] as const;
+}
+
+/** Clears played entrance state for test isolation between rendered apps. */
+export function resetFlightIntros(): void {
+  playedFlightIntros.clear();
 }

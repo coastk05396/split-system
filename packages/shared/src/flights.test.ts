@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AIRLINE_NAMES,
   buildTripComUrl,
   flightGoQuerySchema,
   computeDealSignal,
@@ -7,6 +8,7 @@ import {
   DESTINATION_CATALOG,
   filterDailyFlights,
   FLIGHT_REGIONS,
+  getAirlineCardName,
   getAirlineName,
   getAirportTimeZone,
   getCityName,
@@ -23,27 +25,50 @@ import {
 } from "./flights.js";
 
 describe("flights domain helpers", () => {
-  it("names Philippines AirAsia (Z2) in both languages, with a short English label that fits the card", () => {
+  it("names Philippines AirAsia (Z2) in both languages, with a short English label and a short card name in Chinese", () => {
     expect(getAirlineName("Z2", "zh-TW")).toBe("菲律賓亞洲航空");
     expect(getAirlineName("Z2", "en")).toBe("AirAsia PH");
+    expect(getAirlineCardName("Z2", "zh-TW")).toBe("菲亞航");
+    expect(getAirlineCardName("Z2", "en")).toBe("AirAsia PH");
   });
 
-  it("scores the discount against the typical high price and tiers it at 50% and 15%", () => {
-    expect(computeDealSignal(5000, 10000)).toEqual({ discountPct: 50, tag: "steal" });
+  it("uses short airline names for City Cards when defined, falls back to full names, and keeps short names bounded", () => {
+    expect(getAirlineCardName("SQ", "zh-TW")).toBe("新航");
+    expect(getAirlineCardName("SQ", "en")).toBe("Singapore Air");
+    expect(getAirlineCardName("IT", "zh-TW")).toBe("台灣虎航");
+    expect(getAirlineCardName("IT", "en")).toBe("Tigerair");
+    expect(getAirlineCardName("CI", "zh-TW")).toBe("中華航空");
+    expect(getAirlineCardName("CI", "en")).toBe("China Airlines");
+    expect(getAirlineCardName("Air India", "en")).toBe("Air India");
+    expect(getAirlineCardName("xx", "en")).toBe("XX");
+
+    for (const [code, entry] of Object.entries(AIRLINE_NAMES)) {
+      if (entry.shortZhTW !== undefined) {
+        expect(entry.shortZhTW.length, `${code} shortZhTW`).toBeLessThanOrEqual(4);
+      }
+      if (entry.shortEn !== undefined) {
+        expect(entry.shortEn.length, `${code} shortEn`).toBeLessThanOrEqual(14);
+      }
+    }
+  });
+
+  it("scores the discount against the typical low price and tiers it at 30% and 15%", () => {
+    expect(computeDealSignal(7000, 10000)).toEqual({ discountPct: 30, tag: "steal" });
+    expect(computeDealSignal(6900, 10000)).toEqual({ discountPct: 31, tag: "steal" });
     expect(computeDealSignal(2500, 10000)).toEqual({ discountPct: 75, tag: "steal" });
+    expect(computeDealSignal(7100, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
     expect(computeDealSignal(8500, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
-    expect(computeDealSignal(6500, 10000)).toEqual({ discountPct: 35, tag: "below_market" });
     expect(computeDealSignal(8600, 10000)).toEqual({ discountPct: 14, tag: "normal" });
     expect(computeDealSignal(9500, 10000)).toEqual({ discountPct: 5, tag: "normal" });
   });
 
   it("rounds the discount and tiers from the rounded value the traveler sees", () => {
-    expect(computeDealSignal(5050, 10000)).toEqual({ discountPct: 50, tag: "steal" }); // 49.5% shows 50%
-    expect(computeDealSignal(5051, 10000)).toEqual({ discountPct: 49, tag: "below_market" });
+    expect(computeDealSignal(7050, 10000)).toEqual({ discountPct: 30, tag: "steal" }); // 29.5% shows 30%
+    expect(computeDealSignal(7051, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
     expect(computeDealSignal(8549, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
   });
 
-  it("never shows a negative discount, and has none without a usable typical high", () => {
+  it("never shows a negative discount, and has none at or above the typical low or without a usable low", () => {
     expect(computeDealSignal(11000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
     expect(computeDealSignal(10000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
     expect(computeDealSignal(5000, 0)).toEqual({ discountPct: 0, tag: "normal" });
@@ -151,12 +176,12 @@ describe("flights domain helpers", () => {
     expect(withoutSub3.searchParams.has("trip_sub3")).toBe(false);
   });
 
-  it("scores the curated fallback board against each destination's static baseline", () => {
+  it("gives the curated fallback board no Deal Signal (discountPct 0 / normal)", () => {
     const sample = getDefaultDailyFlights("2026-11-16");
     expect(sample.length).toBeGreaterThan(0);
     for (const item of sample) {
-      const baseline = getDestinationMeta(item.dest)?.baselineTwd ?? 0;
-      expect(item.discountPct).toBe(computeDealSignal(item.priceTwd, baseline).discountPct);
+      expect(item.discountPct).toBe(0);
+      expect(item.tag).toBe("normal");
     }
   });
 

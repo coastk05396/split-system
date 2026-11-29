@@ -534,7 +534,7 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
       it("keeps a nonstop fare beside a cheaper connecting fare on the same date, scored on the same Baseline", async () => {
         await env.DB.prepare("DELETE FROM flight_baselines").run();
         await env.DB.prepare(
-          "INSERT INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','SEA',20000,40000,?)",
+          "INSERT INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','SEA',30000,40000,?)",
         )
           .bind(clock.now)
           .run();
@@ -550,8 +550,8 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
         expect(
           items.map((i) => `${i.dest}:${i.outDate}:${i.priceTwd}:${String(i.transfers)}`).sort(),
         ).toEqual(["SEA:2026-12-05:21924:1", "SEA:2026-12-05:22654:0"]);
-        // round((40000 - price) / 40000 * 100)
-        expect(items.map((i) => i.discountPct).sort()).toEqual([43, 45]);
+        // round((30000 - price) / 30000 * 100)
+        expect(items.map((i) => i.discountPct).sort()).toEqual([24, 27]);
         expect(new Set(items.map((i) => i.id)).size).toBe(2);
       });
 
@@ -1031,11 +1031,15 @@ describe("daily flights API", () => {
     expect(body.items.map((i) => i.id)).toEqual(["a"]);
   });
 
-  it("serves curated fallback deals when D1 has no digest", async () => {
+  it("serves curated fallback deals without a Deal Signal when D1 has no digest", async () => {
     const res = await setupApp().request("https://split.test/api/v1/flights/daily", {}, env);
     const body = await res.json<DailyFlightsResponse>();
     expect(body.isFallback).toBe(true);
     expect(body.items.length).toBeGreaterThanOrEqual(15);
+    for (const item of body.items) {
+      expect(item.discountPct).toBe(0);
+      expect(item.tag).toBe("normal");
+    }
   });
 
   it("chunks digests of 20+ rows across consecutive days without primary-key collisions", async () => {

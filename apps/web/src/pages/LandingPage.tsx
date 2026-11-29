@@ -7,7 +7,7 @@ import { useDailyFlights } from "../flights/api.js";
 import { CityFlightCard } from "../flights/CityFlightCard.js";
 import { FlightsIconTile, FlightsTitle } from "../flights/FlightsTitle.js";
 import { groupByCity } from "../flights/groups.js";
-import { flightsUpdatedNote, PublicHeader } from "../flights/ui.js";
+import { flightsUpdatedNote, PublicHeader, useFlightBoardIntro } from "../flights/ui.js";
 import { getLocale, type MessageId, t } from "../i18n/messages.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
 
@@ -26,7 +26,6 @@ export function LandingPage() {
   const locale = getLocale();
   const flights = useDailyFlights();
   const [region, setRegion] = useState<PreviewRegion>("all");
-
   const items = flights.data.items;
   const filtered = filterDailyFlights(items, {
     region,
@@ -37,6 +36,10 @@ export function LandingPage() {
   });
   // Same city cards and badge rule as /flights, cheapest cities first; only four fit here
   const boardGroups = groupByCity(filtered).slice(0, 4);
+  const [introActive, stopIntro] = useFlightBoardIntro(
+    "landing",
+    !flights.isPending && boardGroups.length > 0,
+  );
 
   return (
     <div className="landing-editorial flex min-h-dvh flex-col">
@@ -91,6 +94,7 @@ export function LandingPage() {
                     type="button"
                     aria-pressed={region === pill.value}
                     onClick={() => {
+                      stopIntro();
                       setRegion(pill.value);
                     }}
                     className={`press-pill cursor-pointer rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
@@ -110,13 +114,17 @@ export function LandingPage() {
                 </p>
               )}
 
-              <ul className="mt-3.5 flex min-w-0 flex-col gap-2" aria-live="polite">
-                {boardGroups.map((group) => (
+              <ul
+                className={`mt-3.5 flex min-w-0 flex-col gap-2 ${introActive ? "flight-intro" : ""}`}
+                aria-live="polite"
+              >
+                {boardGroups.map((group, index) => (
                   <li key={group.cityKey} className="min-w-0">
                     <CityFlightCard
                       group={group}
                       lang={locale}
                       affiliate={flights.data.affiliate}
+                      index={index}
                     />
                   </li>
                 ))}

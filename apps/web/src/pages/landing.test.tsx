@@ -42,31 +42,85 @@ describe("public landing route", () => {
     expect(screen.getByRole("link", { name: "服務條款" })).toBeVisible();
   });
 
-  it("shows the same v3 city cards as /flights: city-only name, route chip, fare-count pill, no directness, solid pill from 50%", async () => {
+  it("shows the same v3 city cards as /flights: city-only name, route chip, fare-count pill, no directness, solid pill from 30%", async () => {
     const { api } = renderApp({ path: "/landing" });
     const board = await screen.findByRole("region", { name: "今日浮動特價機票" });
     const cards = await within(board).findAllByRole("heading", { level: 2 });
     expect(cards.length).toBeLessThanOrEqual(5); // shared title + at most 4 cards
-    expect(board.textContent).not.toMatch(/東京成田|大阪關西|首爾仁川|直飛/);
-    for (const card of cards.slice(1)) expect(card.textContent).toMatch(/\d+ 筆/);
+    for (const card of cards.slice(1)) {
+      expect(card.textContent).not.toMatch(/東京成田|大阪關西|首爾仁川|直飛/);
+      expect(card.textContent).toMatch(/\d+ 筆/);
+    }
     // Same shared title block as /flights, as an h2 under the page's h1
     const title = within(board).getByRole("heading", { level: 2, name: "今天想飛去哪？" });
     expect(within(title).getByText("去哪")).toBeVisible();
     expect(within(board).getByText("BETA").className).toContain("bg-[#fef3c7]");
     expect(within(board).getByText("每天 08:00 更新")).toBeVisible();
     expect(board.textContent).not.toMatch(/•/);
-    // Same threshold as /flights: solid pill from 50%, plain text 15-49%, nothing below 15%
-    const pcts = (nodes: Element[]) =>
-      nodes.map((n) => Number(/\d+/.exec(n.textContent)?.[0] ?? 0));
-    const labels = [...board.querySelectorAll("span")].filter((n) =>
-      /^省 \d+%$/.test(n.textContent),
-    );
-    const pills = labels.filter((n) => n.className.includes("bg-fl-green"));
-    expect(pcts(pills).every((pct) => pct >= 50)).toBe(true);
-    expect(
-      pcts(labels.filter((n) => !pills.includes(n))).every((pct) => pct >= 15 && pct < 50),
-    ).toBe(true);
+    // Default fallback fares carry no typical-low Baseline and therefore render no Deal Signal
+    expect(within(board).queryByText(/省 \d+%/)).toBeNull();
     expect(api.dailyFlights).toBeDefined();
+  });
+
+  it("renders v3 Deal Signal tiers on /landing when live deals carry discounts", async () => {
+    const { api } = renderApp({ path: "/landing" });
+    api.dailyFlights = {
+      date: "2026-11-16",
+      updatedAt: "2026-11-16T00:00:00.000Z",
+      isFallback: false,
+      items: [
+        {
+          id: "steal-1",
+          origin: "TPE",
+          dest: "NRT",
+          region: "jp",
+          outDate: "2026-12-01",
+          inDate: "2026-12-05",
+          priceTwd: 5000,
+          discountPct: 35,
+          tag: "steal",
+          airlines: ["MM"],
+          transfers: 0,
+        },
+        {
+          id: "below-1",
+          origin: "TPE",
+          dest: "KIX",
+          region: "jp",
+          outDate: "2026-12-03",
+          inDate: "2026-12-07",
+          priceTwd: 6200,
+          discountPct: 20,
+          tag: "below_market",
+          airlines: ["IT"],
+          transfers: 0,
+        },
+        {
+          id: "normal-1",
+          origin: "TPE",
+          dest: "ICN",
+          region: "kr",
+          outDate: "2026-12-10",
+          inDate: "2026-12-14",
+          priceTwd: 7100,
+          discountPct: 12,
+          tag: "normal",
+          airlines: ["KE"],
+          transfers: 0,
+        },
+      ],
+    };
+
+    const board = await screen.findByRole("region", { name: "今日浮動特價機票" });
+    const tokyoToggle = await within(board).findByRole("button", { name: /東京/ });
+    const osakaToggle = within(board).getByRole("button", { name: /大阪/ });
+    const seoulToggle = within(board).getByRole("button", { name: /首爾/ });
+
+    const stealBadge = within(tokyoToggle).getByText("省 35%");
+    expect(stealBadge).toBeVisible();
+    const belowBadge = within(osakaToggle).getByText("省 20%");
+    expect(belowBadge).toBeVisible();
+    expect(within(seoulToggle).queryByText(/省/)).toBeNull();
   });
 
   it("lets visitors filter live floating deals and toggle to English on the landing page", async () => {

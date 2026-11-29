@@ -35,6 +35,7 @@ function BottomBar() {
   return (
     <nav
       aria-label={t("nav.bottom")}
+      data-bottom-nav=""
       className="glass-nav fixed inset-x-0 bottom-0 z-10 border-t border-sprout-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto grid h-17 max-w-md grid-cols-5">

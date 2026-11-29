@@ -577,10 +577,8 @@ export const en: Record<MessageId, string> = {
   "flights.showLess": "Show less",
   "flights.count": "{count} fares",
   "flights.count.one": "{count} fare",
-  "flights.rowsNote":
-    "Tap a date to open Trip.com · Discounts compare against this route's typical high price; checkout prices follow the booking page",
+  "flights.routeAria": "{origin} to {dest}",
   "flights.priceNote": "Prices are for reference; the booking page shows the final price",
-  "flights.fromOrigin": "From {city}",
   "flights.subtitle": "Updated daily at 8 AM",
   "flights.empty.title": "No flight deals match these filters",
   "flights.empty.body": "Try another region or reset your filters.",

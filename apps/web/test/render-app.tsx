@@ -1,4 +1,5 @@
 import { clearExpenseWrites } from "../src/expenses/writes.js";
+import { resetFlightIntros } from "../src/flights/ui.js";
 import type { Me } from "@split/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
@@ -77,6 +78,7 @@ export function renderApp(options: RenderAppOptions = {}): RenderedApp {
   api.setCookieUser(options.cookieUser ?? null);
   // Pending writes live in module state; each test starts without the last one's.
   clearExpenseWrites();
+  resetFlightIntros();
   options.seed?.(api.groups);
   const { line, google, ...signInLogs } = createFakeSignIn(options, (path, navOptions) =>
     router.navigate(path, navOptions),

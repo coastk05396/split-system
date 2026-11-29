@@ -4,12 +4,13 @@ import { Link } from "react-router";
 import { rememberLocale } from "../i18n/detect.js";
 import { getLocale, setLocale, t } from "../i18n/messages.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
-import { FlightsTitle, FlightsUpdateNote } from "./FlightsTitle.js";
+import { FlightsTitle } from "./FlightsTitle.js";
 
 /**
  * Shared top navigation for public / signed-out views (`/landing`, `/flights`). By default one
  * row: mascot left, language toggle and 登入 right. With `flightsTitle` (the /flights board) it
- * is two rows: mascot + title + BETA, then the refresh note with the language toggle and 登入.
+ * is three rows: top bar (mascot left, language toggle and 登入 right), then title + BETA, then
+ * the refresh note.
  */
 export function PublicHeader({ flightsTitle = false }: { flightsTitle?: boolean }) {
   const locale = getLocale();
@@ -25,19 +26,15 @@ export function PublicHeader({ flightsTitle = false }: { flightsTitle?: boolean 
     // they are positioned from the padding box, so the bordered EN pill needs 1.5px more per side.
     const tapTarget = "relative after:absolute after:inset-x-0 after:content-['']";
     return (
-      <header className="font-flights mx-auto flex w-full max-w-6xl flex-col gap-2.5 px-5 pt-5 pb-3 md:px-10">
-        <div className="flex items-center gap-2.5">
+      <header className="font-flights mx-auto flex w-full max-w-6xl flex-col gap-3 px-5 pt-4 pb-3 md:px-10">
+        <div className="flex items-center justify-between gap-2">
           <Link
             to="/"
             aria-label={t("app.name")}
-            className="shrink-0 focus-visible:outline-2 focus-visible:outline-fl-green"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center focus-visible:outline-2 focus-visible:outline-fl-green"
           >
             <SproutMascot className="size-10" mood="happy" interactive={false} />
           </Link>
-          <FlightsTitle />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <FlightsUpdateNote />
           <nav aria-label={t("app.name")} className="flex shrink-0 items-center gap-2">
             <button
               type="button"
@@ -55,6 +52,7 @@ export function PublicHeader({ flightsTitle = false }: { flightsTitle?: boolean 
             </Link>
           </nav>
         </div>
+        <FlightsTitle note />
       </header>
     );
   }

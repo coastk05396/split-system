@@ -17,7 +17,7 @@ import { type FlightArea, FLIGHT_AREAS, flightAreaOf } from "../flights/areas.js
 import { CityFlightCard } from "../flights/CityFlightCard.js";
 import { groupByCity } from "../flights/groups.js";
 import { FlightsTitle } from "../flights/FlightsTitle.js";
-import { flightsUpdatedNote } from "../flights/ui.js";
+import { flightsUpdatedNote, useFlightBoardIntro } from "../flights/ui.js";
 import { Loading } from "../groups/ui.js";
 import { getLocale, type MessageId, t } from "../i18n/messages.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
@@ -103,8 +103,13 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
   const [stops, setStops] = useState<FlightStopsFilter>("all");
   const [maxPriceTwd, setMaxPriceTwd] = useState<number | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [introActive, stopIntro] = useFlightBoardIntro(
+    "flights",
+    !query.isPending && query.data.items.length > 0,
+  );
 
   function resetDrawerFilters() {
+    stopIntro();
     setOrigin("all");
     setArea("all");
     setMonth("all");
@@ -212,6 +217,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                     active={origin === "all"}
                     count={countWith({ origin: "all" })}
                     onClick={() => {
+                      stopIntro();
                       setOrigin("all");
                     }}
                   >
@@ -225,6 +231,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                         active={origin === o}
                         count={countWith({ origin: o })}
                         onClick={() => {
+                          stopIntro();
                           setOrigin(o);
                         }}
                       >
@@ -239,6 +246,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                     active={area === "all"}
                     count={countWith({}, "all")}
                     onClick={() => {
+                      stopIntro();
                       setArea("all");
                     }}
                   >
@@ -250,6 +258,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                       active={area === a}
                       count={countWith({}, a)}
                       onClick={() => {
+                        stopIntro();
                         setArea((prev) => (prev === a ? "all" : a));
                       }}
                     >
@@ -263,6 +272,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                     active={month === "all"}
                     count={countWith({ month: "all" })}
                     onClick={() => {
+                      stopIntro();
                       setMonth("all");
                     }}
                   >
@@ -274,6 +284,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                       active={month === ym}
                       count={countWith({ month: ym })}
                       onClick={() => {
+                        stopIntro();
                         setMonth((prev) => (prev === ym ? "all" : ym));
                       }}
                     >
@@ -289,6 +300,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                       active={stops === option.value}
                       count={countWith({ stops: option.value })}
                       onClick={() => {
+                        stopIntro();
                         setStops(option.value);
                       }}
                     >
@@ -302,6 +314,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                     active={airline === "all"}
                     count={countWith({ airline: "all" })}
                     onClick={() => {
+                      stopIntro();
                       setAirline("all");
                     }}
                   >
@@ -313,6 +326,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                       active={airline === option.code}
                       count={countWith({ airline: option.code })}
                       onClick={() => {
+                        stopIntro();
                         setAirline((prev) => (prev === option.code ? "all" : option.code));
                       }}
                     >
@@ -326,6 +340,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                     active={maxPriceTwd === null}
                     count={countWith({ maxPriceTwd: null })}
                     onClick={() => {
+                      stopIntro();
                       setMaxPriceTwd(null);
                     }}
                   >
@@ -337,6 +352,7 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
                       active={maxPriceTwd === cap}
                       count={countWith({ maxPriceTwd: cap })}
                       onClick={() => {
+                        stopIntro();
                         setMaxPriceTwd((prev) => (prev === cap ? null : cap));
                       }}
                     >
@@ -383,10 +399,15 @@ export function FlightsPage({ standalone = false }: { standalone?: boolean }) {
           </button>
         </div>
       ) : (
-        <ul className="flight-city-grid grid grid-cols-1 gap-3 md:grid-cols-2">
-          {groups.map((group) => (
+        <ul className={`flight-city-grid grid gap-3 ${introActive ? "flight-intro" : ""}`}>
+          {groups.map((group, index) => (
             <li key={group.cityKey} className="min-w-0">
-              <CityFlightCard group={group} lang={locale} affiliate={query.data.affiliate} />
+              <CityFlightCard
+                group={group}
+                lang={locale}
+                affiliate={query.data.affiliate}
+                index={index}
+              />
             </li>
           ))}
         </ul>

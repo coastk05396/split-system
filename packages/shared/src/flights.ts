@@ -68,7 +68,7 @@ export interface DestinationMeta {
   region: FlightRegion;
   /** Set on every Long-haul airport (exactly one sub-region), absent elsewhere. */
   subRegion?: LonghaulSubRegion;
-  /** Static typical-high round-trip price in TWD, used only by the curated fallback board; new cities need none. */
+  /** Legacy static reference price in TWD kept on existing catalog entries; not used for Deal Signal scoring (ADR 0018). */
   baselineTwd?: number;
 }
 
@@ -2087,51 +2087,58 @@ export function airportCityCode(airport: string): string {
   return AIRPORT_CITY_MAP.get(upper) ?? upper.toLowerCase();
 }
 
-export const AIRLINE_NAMES: Readonly<Record<string, { zhTW: string; en: string }>> = {
+export const AIRLINE_NAMES: Readonly<
+  Record<string, { zhTW: string; en: string; shortZhTW?: string; shortEn?: string }>
+> = {
   CI: { zhTW: "中華航空", en: "China Airlines" },
   BR: { zhTW: "長榮航空", en: "EVA Air" },
   JX: { zhTW: "星宇航空", en: "STARLUX" },
-  IT: { zhTW: "台灣虎航", en: "Tigerair Taiwan" },
+  IT: { zhTW: "台灣虎航", en: "Tigerair Taiwan", shortEn: "Tigerair" },
   MM: { zhTW: "樂桃航空", en: "Peach" },
   GK: { zhTW: "捷星日本", en: "Jetstar Japan" },
   SL: { zhTW: "泰獅航", en: "Thai Lion Air" },
-  FD: { zhTW: "泰亞洲航空", en: "Thai AirAsia" },
+  FD: { zhTW: "泰亞洲航空", en: "Thai AirAsia", shortZhTW: "泰亞航" },
   TR: { zhTW: "酷航", en: "Scoot" },
-  VZ: { zhTW: "泰越捷航空", en: "Thai Vietjet" },
+  VZ: { zhTW: "泰越捷航空", en: "Thai Vietjet", shortZhTW: "泰越捷" },
   AK: { zhTW: "亞洲航空", en: "AirAsia" },
-  D7: { zhTW: "全亞洲航空", en: "AirAsia X" },
-  Z2: { zhTW: "菲律賓亞洲航空", en: "AirAsia PH" },
+  D7: { zhTW: "全亞洲航空", en: "AirAsia X", shortZhTW: "全亞航" },
+  Z2: { zhTW: "菲律賓亞洲航空", en: "AirAsia PH", shortZhTW: "菲亞航" },
   "5J": { zhTW: "宿霧太平洋航空", en: "Cebu Pacific" },
-  ZE: { zhTW: "易斯達航空", en: "Eastar Jet" },
+  ZE: { zhTW: "易斯達航空", en: "Eastar Jet", shortZhTW: "易斯達" },
   "7C": { zhTW: "濟州航空", en: "Jeju Air" },
   LJ: { zhTW: "真航空", en: "Jin Air" },
   TW: { zhTW: "德威航空", en: "T'way Air" },
   BX: { zhTW: "釜山航空", en: "Air Busan" },
   RS: { zhTW: "首爾航空", en: "Air Seoul" },
   KE: { zhTW: "大韓航空", en: "Korean Air" },
-  OZ: { zhTW: "韓亞航空", en: "Asiana Airlines" },
+  OZ: { zhTW: "韓亞航空", en: "Asiana Airlines", shortEn: "Asiana" },
   CX: { zhTW: "國泰航空", en: "Cathay Pacific" },
-  HX: { zhTW: "香港航空", en: "Hong Kong Airlines" },
+  HX: { zhTW: "香港航空", en: "Hong Kong Airlines", shortEn: "HK Airlines" },
   UO: { zhTW: "香港快運", en: "HK Express" },
   NH: { zhTW: "全日空", en: "ANA" },
   JL: { zhTW: "日本航空", en: "Japan Airlines" },
-  SQ: { zhTW: "新加坡航空", en: "Singapore Airlines" },
+  SQ: { zhTW: "新加坡航空", en: "Singapore Airlines", shortZhTW: "新航", shortEn: "Singapore Air" },
   TG: { zhTW: "泰國航空", en: "Thai Airways" },
-  VN: { zhTW: "越南航空", en: "Vietnam Airlines" },
+  VN: { zhTW: "越南航空", en: "Vietnam Airlines", shortEn: "Vietnam Air" },
   VJ: { zhTW: "越捷航空", en: "VietJet Air" },
-  PR: { zhTW: "菲律賓航空", en: "Philippine Airlines" },
-  KL: { zhTW: "荷蘭皇家航空", en: "KLM" },
+  PR: {
+    zhTW: "菲律賓航空",
+    en: "Philippine Airlines",
+    shortZhTW: "菲航",
+    shortEn: "Philippine Air",
+  },
+  KL: { zhTW: "荷蘭皇家航空", en: "KLM", shortZhTW: "荷航" },
   AF: { zhTW: "法國航空", en: "Air France" },
   LH: { zhTW: "漢莎航空", en: "Lufthansa" },
-  TK: { zhTW: "土耳其航空", en: "Turkish Airlines" },
-  EK: { zhTW: "阿聯酋航空", en: "Emirates" },
-  UA: { zhTW: "聯合航空", en: "United Airlines" },
-  DL: { zhTW: "達美航空", en: "Delta Air Lines" },
-  NZ: { zhTW: "紐西蘭航空", en: "Air New Zealand" },
+  TK: { zhTW: "土耳其航空", en: "Turkish Airlines", shortZhTW: "土航", shortEn: "Turkish" },
+  EK: { zhTW: "阿聯酋航空", en: "Emirates", shortZhTW: "阿聯酋" },
+  UA: { zhTW: "聯合航空", en: "United Airlines", shortEn: "United" },
+  DL: { zhTW: "達美航空", en: "Delta Air Lines", shortEn: "Delta" },
+  NZ: { zhTW: "紐西蘭航空", en: "Air New Zealand", shortZhTW: "紐航", shortEn: "Air NZ" },
   QF: { zhTW: "澳洲航空", en: "Qantas" },
-  CA: { zhTW: "中國國際航空", en: "Air China" },
-  MU: { zhTW: "中國東方航空", en: "China Eastern" },
-  CZ: { zhTW: "中國南方航空", en: "China Southern" },
+  CA: { zhTW: "中國國際航空", en: "Air China", shortZhTW: "國航" },
+  MU: { zhTW: "中國東方航空", en: "China Eastern", shortZhTW: "東航" },
+  CZ: { zhTW: "中國南方航空", en: "China Southern", shortZhTW: "南航" },
   "3U": { zhTW: "四川航空", en: "Sichuan Air" },
   MF: { zhTW: "廈門航空", en: "Xiamen Air" },
   HU: { zhTW: "海南航空", en: "Hainan Air" },
@@ -2142,28 +2149,28 @@ export const AIRLINE_NAMES: Readonly<Record<string, { zhTW: string; en: string }
   NX: { zhTW: "澳門航空", en: "Air Macau" },
   "7G": { zhTW: "星悅航空", en: "StarFlyer" },
   BC: { zhTW: "天馬航空", en: "Skymark" },
-  IJ: { zhTW: "春秋航空日本", en: "Spring Japan" },
+  IJ: { zhTW: "春秋航空日本", en: "Spring Japan", shortZhTW: "春秋日本" },
   JQ: { zhTW: "捷星航空", en: "Jetstar" },
   "3K": { zhTW: "捷星亞洲航空", en: "Jetstar Asia" },
-  MH: { zhTW: "馬來西亞航空", en: "Malaysia Air" },
+  MH: { zhTW: "馬來西亞航空", en: "Malaysia Air", shortZhTW: "馬航" },
   OD: { zhTW: "峇迪航空", en: "Batik Air" },
   GA: { zhTW: "印尼鷹航", en: "Garuda" },
   QR: { zhTW: "卡達航空", en: "Qatar Airways" },
-  EY: { zhTW: "阿提哈德航空", en: "Etihad" },
+  EY: { zhTW: "阿提哈德航空", en: "Etihad", shortZhTW: "阿提哈德" },
   AY: { zhTW: "芬蘭航空", en: "Finnair" },
-  LX: { zhTW: "瑞士國際航空", en: "Swiss" },
-  OS: { zhTW: "奧地利航空", en: "Austrian" },
+  LX: { zhTW: "瑞士國際航空", en: "Swiss", shortZhTW: "瑞航" },
+  OS: { zhTW: "奧地利航空", en: "Austrian", shortZhTW: "奧航" },
   SK: { zhTW: "北歐航空", en: "SAS" },
-  BA: { zhTW: "英國航空", en: "British Airways" },
-  IB: { zhTW: "伊比利航空", en: "Iberia" },
-  AZ: { zhTW: "義大利航空", en: "ITA Airways" },
-  AC: { zhTW: "加拿大航空", en: "Air Canada" },
-  AS: { zhTW: "阿拉斯加航空", en: "Alaska Air" },
+  BA: { zhTW: "英國航空", en: "British Airways", shortEn: "British Air" },
+  IB: { zhTW: "伊比利航空", en: "Iberia", shortZhTW: "伊比利" },
+  AZ: { zhTW: "義大利航空", en: "ITA Airways", shortZhTW: "義航" },
+  AC: { zhTW: "加拿大航空", en: "Air Canada", shortZhTW: "加航" },
+  AS: { zhTW: "阿拉斯加航空", en: "Alaska Air", shortZhTW: "阿拉斯加" },
   AA: { zhTW: "美國航空", en: "American" },
-  HA: { zhTW: "夏威夷航空", en: "Hawaiian Air" },
+  HA: { zhTW: "夏威夷航空", en: "Hawaiian Air", shortZhTW: "夏威夷" },
   WS: { zhTW: "西捷航空", en: "WestJet" },
   FI: { zhTW: "冰島航空", en: "Icelandair" },
-  VS: { zhTW: "維珍大西洋航空", en: "Virgin Atlantic" },
+  VS: { zhTW: "維珍大西洋航空", en: "Virgin Atlantic", shortZhTW: "維珍", shortEn: "Virgin" },
   LO: { zhTW: "波蘭航空", en: "LOT Polish" },
 };
 
@@ -2173,6 +2180,13 @@ export function getAirlineName(code: string, lang: "zh-TW" | "en"): string {
   // A 2-character code is shown upper-case; a preserved Explore carrier name (see `parseExploreAirlines`) as is.
   if (entry === undefined) return /^[A-Z0-9]{2}$/i.test(code) ? code.toUpperCase() : code;
   return lang === "en" ? entry.en : entry.zhTW;
+}
+
+/** Short localized airline name for City Cards (falls back to `getAirlineName` when no short name exists). */
+export function getAirlineCardName(code: string, lang: "zh-TW" | "en"): string {
+  const entry = AIRLINE_NAMES[code.toUpperCase()];
+  if (entry === undefined) return getAirlineName(code, lang);
+  return lang === "en" ? (entry.shortEn ?? entry.en) : (entry.shortZhTW ?? entry.zhTW);
 }
 
 /** Google Explore carrier names that differ from `AIRLINE_NAMES[...].en`, lower-cased. */
@@ -2550,22 +2564,22 @@ export function getAirportTimeZone(airport: string): string {
 }
 
 /**
- * Deal Signal (ADR 0013): the rounded percentage a fare sits below the Route's typical high price,
- * never below 0. Tiers use that rounded value, the one the traveler sees: `steal` from 50%,
- * `below_market` from 15%, otherwise `normal` (shows nothing).
+ * Deal Signal (ADR 0018, amending ADR 0013): the rounded percentage a fare sits below the Route's
+ * typical low price, never below 0. Tiers use that rounded value, the one the traveler sees:
+ * `steal` from 30%, `below_market` 15-29%, otherwise `normal` (shows nothing).
  */
 export function computeDealSignal(
   priceTwd: number,
-  typicalHighTwd: number,
+  typicalLowTwd: number,
 ): { discountPct: number; tag: DealTag } {
-  if (typicalHighTwd <= 0 || priceTwd >= typicalHighTwd) {
+  if (typicalLowTwd <= 0 || priceTwd >= typicalLowTwd) {
     return { discountPct: 0, tag: "normal" };
   }
   const discountPct = Math.min(
     99,
-    Math.max(0, Math.round(((typicalHighTwd - priceTwd) / typicalHighTwd) * 100)),
+    Math.max(0, Math.round(((typicalLowTwd - priceTwd) / typicalLowTwd) * 100)),
   );
-  const tag: DealTag = discountPct >= 50 ? "steal" : discountPct >= 15 ? "below_market" : "normal";
+  const tag: DealTag = discountPct >= 30 ? "steal" : discountPct >= 15 ? "below_market" : "normal";
   return { discountPct, tag };
 }
 
@@ -2946,7 +2960,9 @@ export function getDefaultDailyFlights(
           : seed.offsetDays
         : addDays(referenceDateIso, seed.offsetDays);
     const inDate = addDays(outDate, seed.stayDays);
-    const { discountPct, tag } = computeDealSignal(seed.priceTwd, meta.baselineTwd ?? 0);
+    // Sample fallback fares have no typical-low Baseline (ADR 0018), so they carry no Deal Signal.
+    const discountPct = 0;
+    const tag = "normal" as const;
 
     return [
       {

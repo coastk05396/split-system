@@ -108,11 +108,11 @@ async function stored() {
   return results;
 }
 
-async function seed(origin: string, destination: string, high: number, fetchedAt: number) {
+async function seed(origin: string, destination: string, low: number, fetchedAt: number) {
   await env.DB.prepare(
     "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES (?, ?, ?, ?, ?)",
   )
-    .bind(origin, destination, Math.round(high / 2), high, fetchedAt)
+    .bind(origin, destination, low, low * 2, fetchedAt)
     .run();
 }
 
@@ -139,7 +139,7 @@ async function board(now = clock.now): Promise<DailyFlightsResponse> {
 const discountOf = (items: DailyFlightsResponse["items"], origin: string, dest: string) =>
   items.find((i) => i.origin === origin && i.dest === dest);
 
-describe("typical-high Baselines", () => {
+describe("typical-low Baselines", () => {
   beforeEach(async () => {
     clock.now = Date.parse("2026-11-16T00:00:00Z");
     await env.DB.prepare("DELETE FROM daily_flights").run();
@@ -151,17 +151,19 @@ describe("typical-high Baselines", () => {
     vi.restoreAllMocks();
   });
 
-  it("scores each fare against typicalHighTwd via (origin, destination), then (TPE, destination), and shows no Deal Signal with neither", async () => {
+  it("scores each fare against typicalLowTwd via (origin, destination), then (TPE, destination), and shows no Deal Signal with neither", async () => {
     await seed("KHH", "KIX", 20_000, clock.now - DAY);
     await seed("TPE", "FUK", 12_000, clock.now - DAY);
     await seed("TPE", "OKA", 10_000, clock.now - DAY);
+    await seed("TPE", "CTS", 10_000, clock.now - DAY); // range [10_000, 20_000]
     await seed("KHH", "OKA", 99_999, clock.now - 31 * DAY); // expired: ignored, TPE-OKA applies
     stubSerpApi({
       explore: () => [
         { origin: "KHH", dest: "KIX", price: 5_000 }, // own range: 75% off 20,000
         { origin: "KHH", dest: "FUK", price: 9_000 }, // no KHH range: TPE-FUK 12,000 -> 25%
-        { origin: "KHH", dest: "OKA", price: 4_000 }, // expired own range: TPE-OKA 10,000 -> 60%
-        { origin: "TPE", dest: "NRT", price: 30_000 }, // above any typical high
+        { origin: "KHH", dest: "OKA", price: 7_000 }, // expired own range: TPE-OKA 10,000 -> 30% steal
+        { origin: "TPE", dest: "CTS", price: 12_000 }, // inside typical range [10k, 20k]: no discount
+        { origin: "TPE", dest: "NRT", price: 30_000 }, // no Baseline: no discount
       ],
     });
     await sync(EXPLORE_ONLY);
@@ -169,7 +171,8 @@ describe("typical-high Baselines", () => {
     const { items } = await board();
     expect(discountOf(items, "KHH", "KIX")).toMatchObject({ discountPct: 75, tag: "steal" });
     expect(discountOf(items, "KHH", "FUK")).toMatchObject({ discountPct: 25, tag: "below_market" });
-    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 60, tag: "steal" });
+    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 30, tag: "steal" });
+    expect(discountOf(items, "TPE", "CTS")).toMatchObject({ discountPct: 0, tag: "normal" });
     expect(discountOf(items, "TPE", "NRT")).toMatchObject({ discountPct: 0, tag: "normal" });
   });
 
@@ -212,16 +215,16 @@ describe("typical-high Baselines", () => {
     expect(call?.params.get("currency")).toBe("TWD");
     expect(call?.params.get("hl")).toBe("en");
     expect(call?.params.get("gl")).toBe("tw");
-    // A round trip a month out: both dates are set and the return is after the departure.
-    const out = call?.outDate ?? "";
-    expect(out > "2026-11-16" && (call?.returnDate ?? "") > out).toBe(true);
+    // Holiday-free probe dates for digest 2026-11-16: 12/16-12/22 overlaps 12/20-1/5, so it advances to 2027-01-06..2027-01-12.
+    expect(call?.outDate).toBe("2027-01-06");
+    expect(call?.returnDate).toBe("2027-01-12");
     expect(await stored()).toEqual([
       { origin: "TPE", destination: "NRT", low: 8_400, high: 15_500, at: clock.now },
     ]);
-    // 6,000 against a typical high of 15,500: 61% off.
+    // 6,000 against a typical low of 8,400: 29% off.
     expect(discountOf((await board()).items, "TPE", "NRT")).toMatchObject({
-      discountPct: 61,
-      tag: "steal",
+      discountPct: 29,
+      tag: "below_market",
     });
   });
 
@@ -355,6 +358,45 @@ describe("typical-high Baselines", () => {
     await sync(ALL_KEYS);
     expect(flightsCalls.map((c) => `${c.departure}-${c.arrival}`)).toEqual(["TPE-NRT"]);
   });
+
+  async function probeDatesOn(isoDate: string) {
+    await env.DB.prepare("DELETE FROM flight_baselines").run();
+    vi.unstubAllGlobals();
+    const { flightsCalls } = stubSerpApi({
+      explore: () => [{ origin: "TPE", dest: "NRT", price: 6_000 }],
+      typical: () => [8_400, 15_500],
+    });
+    await sync(ALL_KEYS, Date.parse(`${isoDate}T00:00:00Z`));
+    expect(flightsCalls).toHaveLength(1);
+    return { outDate: flightsCalls[0]?.outDate, returnDate: flightsCalls[0]?.returnDate };
+  }
+
+  it("probes a Tuesday to Thursday outbound about 30 days out with a 6-night return on ordinary dates", async () => {
+    // 2026-10-01 + 30d = 2026-10-31 (Sat) -> moves forward to Tue 2026-11-03, returns Mon 2026-11-09
+    expect(await probeDatesOn("2026-10-01")).toEqual({
+      outDate: "2026-11-03",
+      returnDate: "2026-11-09",
+    });
+    // 2026-10-05 + 30d = 2026-11-04 (Wed): stays on Wednesday, returns Tue 2026-11-10
+    expect(await probeDatesOn("2026-10-05")).toEqual({
+      outDate: "2026-11-04",
+      returnDate: "2026-11-10",
+    });
+  });
+
+  it("pushes probes overlapping 12/20-1/5 past 1/5 and Lunar New Year 2027 (±7 days) across consecutive weeks", async () => {
+    // 2026-12-03 + 30d = 2027-01-02 (Sat) -> Tue 2027-01-05 (still in 12/20-1/5) -> 2027-01-12
+    expect(await probeDatesOn("2026-12-03")).toEqual({
+      outDate: "2027-01-12",
+      returnDate: "2027-01-18",
+    });
+    // LNY 2027 is 2027-02-06 (±7d: 2027-01-30..2027-02-13).
+    // 2026-12-28 + 30d = 2027-01-27 (Wed)..2027-02-02 overlaps -> skips 02-03 and 02-10 -> 2027-02-17
+    expect(await probeDatesOn("2026-12-28")).toEqual({
+      outDate: "2027-02-17",
+      returnDate: "2027-02-23",
+    });
+  });
 });
 
 describe("Baseline refresh selection", () => {
@@ -392,7 +434,7 @@ describe("Baseline seed", () => {
 
   it("fetches ranges with the Baseline key, skips failures, and writes SQL that D1 accepts and the daily sync reads", async () => {
     await env.DB.prepare("DELETE FROM flight_baselines").run();
-    stubSerpApi({
+    const { flightsCalls } = stubSerpApi({
       typical: (_d, arrival) =>
         arrival === "ICN" ? null : arrival === "KIX" ? undefined : [8_400, 15_500],
     });
@@ -404,6 +446,9 @@ describe("Baseline seed", () => {
       { origin: "KHH" as const, dest: "NRT" },
     ];
     const ranges = await fetchTypicalRanges({ SERPAPI_KEY_BASELINE: "baseline-key" }, routes, now);
+    expect(
+      flightsCalls.every((c) => c.outDate === "2027-01-06" && c.returnDate === "2027-01-12"),
+    ).toBe(true);
     expect(ranges).toEqual([
       { origin: "TPE", dest: "NRT", typicalLowTwd: 8_400, typicalHighTwd: 15_500 },
       { origin: "KHH", dest: "NRT", typicalLowTwd: 8_400, typicalHighTwd: 15_500 },
@@ -430,7 +475,7 @@ describe("Baseline seed", () => {
     const { results } = await env.DB.prepare(freshBaselinesSql(now)).all();
     // wrangler `d1 execute --json` prints an array of statement results.
     const parsed = parseWranglerBaselines(JSON.stringify([{ results, success: true }]));
-    expect([...parsed]).toEqual([["TPE-NRT", 15_500]]);
+    expect([...parsed]).toEqual([["TPE-NRT", 8_000]]);
     expect(parseWranglerBaselines(JSON.stringify([{ results: [], success: true }])).size).toBe(0);
   });
 
