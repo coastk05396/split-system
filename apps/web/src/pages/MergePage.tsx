@@ -1,5 +1,5 @@
 import type { MergePreview, MergeUserPreview, Provider } from "@split/shared";
-import { ArrowLeft } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiFailure, type ErrorCode } from "../api/errors.js";
@@ -114,7 +114,7 @@ function UserSideCard({
 
 /**
  * Confirmation screen when linking an Identity that already belongs to another User (ADR 0017).
- * Shows both Users side by side (kept one on the left), each User's Groups, and on the Link code
+ * Shows both Users stacked (kept one on top), each User's Groups, and on the Link code
  * path warns and requires ticking "both are me" before Merge becomes enabled.
  */
 export function MergePage() {
@@ -248,11 +248,8 @@ export function MergePage() {
           kept={true}
           mergingIds={mergingIds}
         />
-        <div
-          aria-hidden="true"
-          className="flex items-center justify-center text-sprout-600 rotate-90"
-        >
-          <ArrowLeft className="size-6" />
+        <div aria-hidden="true" className="flex items-center justify-center text-sprout-600">
+          <ArrowUp className="size-6" />
         </div>
         <UserSideCard
           side={preview.other}
@@ -288,7 +285,7 @@ export function MergePage() {
       ) : (
         <>
           <div className="flex flex-col gap-1 text-sm">
-            <p className="font-medium">{t("merge.keeps")}</p>
+            <p>{t("merge.keeps")}</p>
             <p className="font-bold text-red-700">{t("merge.irreversible")}</p>
           </div>
 

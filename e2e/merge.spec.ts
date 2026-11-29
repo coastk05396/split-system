@@ -1,19 +1,4 @@
-import { expect, test, type BrowserContextOptions } from "@playwright/test";
-
-/** browser.newContext() ignores the project's `use`; carry its device so extra contexts match `page`. */
-function contextOptions(baseURL: string | undefined): BrowserContextOptions {
-  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
-  const options = {
-    locale: "zh-TW",
-    baseURL,
-    viewport,
-    userAgent,
-    deviceScaleFactor,
-    isMobile,
-    hasTouch,
-  };
-  return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
-}
+import { expect, test } from "@playwright/test";
 
 function base64urlJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value), "utf8").toString("base64url");
@@ -39,7 +24,10 @@ test.describe("User Merge on Link code path E2E (#227)", () => {
     const googleSub = `e2e-google-${suffix}`;
 
     // 1. Seed a Google User with their own Group.
-    const googleContext = await browser.newContext(contextOptions(baseURL));
+    const googleContext = await browser.newContext({
+      locale: "zh-TW",
+      ...(baseURL ? { baseURL } : {}),
+    });
     const signInGoogle = await googleContext.request.post("/api/v1/auth/test-sign-in", {
       data: { provider: "google", sub: googleSub, displayName: "Google小宇" },
     });
@@ -68,7 +56,10 @@ test.describe("User Merge on Link code path E2E (#227)", () => {
     await page.getByRole("button", { name: "建立群組，繼續" }).click();
     await expect(page).toHaveURL(hasUrl(expectedOrigin, /^\/groups\/[^/]+\/members$/));
 
-    const lineContext = await browser.newContext(contextOptions(baseURL));
+    const lineContext = await browser.newContext({
+      locale: "zh-TW",
+      ...(baseURL ? { baseURL } : {}),
+    });
     const signInLine = await lineContext.request.post("/api/v1/auth/test-sign-in", {
       data: { provider: "line", sub: `dev-line-${lineName}`, displayName: lineName },
     });
@@ -82,7 +73,10 @@ test.describe("User Merge on Link code path E2E (#227)", () => {
     await lineContext.close();
 
     // 3. Outside browser opens /link?code=... and returns from fake Google with the owned Google User.
-    const outsideContext = await browser.newContext(contextOptions(baseURL));
+    const outsideContext = await browser.newContext({
+      locale: "zh-TW",
+      ...(baseURL ? { baseURL } : {}),
+    });
     const outsidePage = await outsideContext.newPage();
     expect(outsidePage.viewportSize()).toEqual(test.info().project.use.viewport ?? null);
     await outsidePage.route("https://accounts.google.com/o/oauth2/v2/auth**", async (route) => {
