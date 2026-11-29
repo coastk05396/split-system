@@ -599,10 +599,10 @@ export const en: Record<MessageId, string> = {
   "flights.refreshSchedule": "Refreshes daily at 08:00 (GMT+8)",
   "flights.fallbackNote": "Sample fares. Live deals arrive daily at 8 AM.",
 
-  "merge.title": "Confirm account merge",
+  "merge.title": "Merge Sprout accounts",
   "merge.keptBadge": "Kept",
   "merge.keptCard": "Kept account",
-  "merge.otherBadge": "Merged & deleted",
+  "merge.otherBadge": "Merging in",
   "merge.otherCard": "Account to merge",
   "merge.groupsHeading": "Groups ({count})",
   "merge.noGroups": "No groups",
@@ -611,11 +611,11 @@ export const en: Record<MessageId, string> = {
   "merge.partialNotice":
     "Your accounts are merged. Groups marked Merging will finish automatically; new entries are paused until then.",
   "merge.viewGroups": "View my groups",
-  "merge.irreversible":
-    "This merge cannot be undone. The other account's sessions will end and it will be deleted.",
-  "merge.linkCodeWarning":
-    "If the kept account is not you, cancel now—otherwise your groups will move to that account.",
-  "merge.bothAreMe": "Both accounts are me",
+  "merge.keeps":
+    "Sign-in methods and groups from both stay with the top account; the bottom one is deleted.",
+  "merge.irreversible": "This can't be undone.",
+  "merge.linkCodeWarning": "Not you at the top? Cancel, or your groups move to them.",
+  "merge.bothAreMe": "Both are me",
   "merge.confirm": "Merge accounts",
   "merge.confirming": "Merging…",
   "merge.cancel": "Cancel",
