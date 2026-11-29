@@ -38,7 +38,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     expect(within(otherCard).getByText("Google旅遊")).toBeVisible();
 
     expect(screen.getByText(/無法復原/)).toBeVisible();
-    expect(screen.getByText(/不是你.*請按取消/)).toBeVisible();
+    expect(screen.getByText(/不是你就按取消/)).toBeVisible();
 
     const mergeButton = screen.getByRole("button", { name: "合併帳號" });
     expect(mergeButton).toBeDisabled();
@@ -404,7 +404,7 @@ describe("/merge (confirming a Merge on the Settings connect-LINE path)", () => 
 
     expect(screen.getByText(/無法復原/)).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText(/不是你.*請按取消/)).toBeNull();
+    expect(screen.queryByText(/不是你就按取消/)).toBeNull();
 
     const mergeButton = screen.getByRole("button", { name: "合併帳號" });
     expect(mergeButton).toBeEnabled();

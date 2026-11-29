@@ -284,14 +284,16 @@ export function MergePage() {
         </>
       ) : (
         <>
-          <div className="flex flex-col gap-1 text-sm">
+          <div className="flex flex-col gap-1 text-sm text-pretty">
             <p>{t("merge.keeps")}</p>
             <p className="font-bold text-red-700">{t("merge.irreversible")}</p>
           </div>
 
           {requiresTick && (
             <div className={`${card} flex flex-col gap-3 border-amber-300/80 bg-amber-50/70 p-4`}>
-              <p className="text-sm font-medium text-amber-950">{t("merge.linkCodeWarning")}</p>
+              <p className="text-sm font-medium text-pretty text-amber-950">
+                {t("merge.linkCodeWarning")}
+              </p>
               <label
                 htmlFor={tickId}
                 className="flex cursor-pointer items-center gap-3 text-sm font-bold select-none"

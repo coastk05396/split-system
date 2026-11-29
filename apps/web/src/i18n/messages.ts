@@ -599,9 +599,9 @@ const zhTW = {
   "merge.partialNotice":
     "帳號已合併，標記為「合併中」的群組將由系統自動完成，期間暫無法新增或修改帳目。",
   "merge.viewGroups": "前往我的群組",
-  "merge.keeps": "兩邊的登入方式和群組都會留在上方帳號，下方帳號會刪除。",
-  "merge.irreversible": "合併後無法復原。",
-  "merge.linkCodeWarning": "上方帳號不是你？請按取消，不然你的群組會轉給對方。",
+  "merge.keeps": "登入方式和群組都會併入上方帳號。",
+  "merge.irreversible": "下方帳號會刪除，無法復原。",
+  "merge.linkCodeWarning": "上方帳號不是你就按取消，以免群組轉走。",
   "merge.bothAreMe": "兩個都是我",
   "merge.confirm": "合併帳號",
   "merge.confirming": "合併中…",

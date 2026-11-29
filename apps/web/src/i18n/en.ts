@@ -611,10 +611,9 @@ export const en: Record<MessageId, string> = {
   "merge.partialNotice":
     "Your accounts are merged. Groups marked Merging will finish automatically; new entries are paused until then.",
   "merge.viewGroups": "View my groups",
-  "merge.keeps":
-    "Sign-in methods and groups from both stay with the top account; the bottom one is deleted.",
-  "merge.irreversible": "This can't be undone.",
-  "merge.linkCodeWarning": "Not you at the top? Cancel, or your groups move to them.",
+  "merge.keeps": "Sign-in methods and groups move to the top account.",
+  "merge.irreversible": "The bottom account is deleted. This can't be undone.",
+  "merge.linkCodeWarning": "Not you at the top? Cancel so your groups stay yours.",
   "merge.bothAreMe": "Both are me",
   "merge.confirm": "Merge accounts",
   "merge.confirming": "Merging…",
