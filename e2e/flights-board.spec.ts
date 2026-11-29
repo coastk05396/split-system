@@ -865,10 +865,11 @@ test.describe("Daily Flights board (phone geometry)", () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto("/sign-in");
+    // Own test user: these specs save an English locale, which must not leak into golden-paths' 小宇.
     const testForm = page.locator('form[aria-label="測試登入（僅限本機）"]');
-    await testForm.getByLabel("顯示名稱").fill("小宇");
+    await testForm.getByLabel("顯示名稱").fill("機票小芽");
     await testForm.getByRole("button", { name: "測試登入" }).click();
-    await expect(page.getByRole("heading", { name: /小宇/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /機票小芽/ })).toBeVisible();
 
     await page.route("**/api/v1/flights/daily", (route) => route.fulfill({ json: PHONE_BOARD }));
     await page.goto("/flights");
@@ -916,9 +917,9 @@ test.describe("Daily Flights board (phone geometry)", () => {
         if (authMode === "signedIn") {
           await page.goto("/sign-in");
           const testForm = page.locator('form[aria-label="測試登入（僅限本機）"]');
-          await testForm.getByLabel("顯示名稱").fill("小宇");
+          await testForm.getByLabel("顯示名稱").fill("機票小芽");
           await testForm.getByRole("button", { name: "測試登入" }).click();
-          await expect(page.getByRole("heading", { name: /小宇/ })).toBeVisible();
+          await expect(page.getByRole("heading", { name: /機票小芽/ })).toBeVisible();
           await page.goto("/settings");
           const langSelect = page
             .getByRole("region", { name: /語言|Language/ })
