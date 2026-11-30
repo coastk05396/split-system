@@ -1,6 +1,12 @@
-import { filterDailyFlights, type FlightRegion } from "@split/shared";
-import { ArrowRight, PlaneTakeoff, ReceiptText } from "lucide-react";
-import { useState } from "react";
+import {
+  filterDailyFlights,
+  type FlightRegion,
+  type OfferItem,
+  selectCategoryOfferSamples,
+  taipeiTodayDate,
+} from "@split/shared";
+import { ArrowRight, PlaneTakeoff, ReceiptText, Tag } from "lucide-react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { CategoryIcon } from "../expenses/CategoryIcon.js";
 import { useDailyFlights } from "../flights/api.js";
@@ -9,6 +15,9 @@ import { FlightsIconTile, FlightsTitle } from "../flights/FlightsTitle.js";
 import { groupByCity } from "../flights/groups.js";
 import { flightsUpdatedNote, PublicHeader, useFlightBoardIntro } from "../flights/ui.js";
 import { getLocale, type MessageId, t } from "../i18n/messages.js";
+import { useOffers } from "../offers/api.js";
+import { OfferCouponDialog } from "../offers/OfferCouponDialog.js";
+import { OfferTile } from "../offers/OfferTile.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
 
 type PreviewRegion = "all" | Extract<FlightRegion, "jp" | "kr" | "sea" | "hkmo">;
@@ -21,11 +30,14 @@ const PREVIEW_REGIONS: readonly { value: PreviewRegion; label: MessageId }[] = [
   { value: "hkmo", label: "flights.region.hkmo" },
 ];
 
-/** Screen 21: dual-core landing page showcasing live floating cheap flights and quick splits (SPEC §6). */
+/** Screen 21: dual-core landing page showcasing live floating cheap flights, daily Offers, and quick splits (SPEC §6). */
 export function LandingPage() {
   const locale = getLocale();
   const flights = useDailyFlights();
+  const offers = useOffers();
   const [region, setRegion] = useState<PreviewRegion>("all");
+  const [selectedOffer, setSelectedOffer] = useState<OfferItem | null>(null);
+  const offerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const items = flights.data.items;
   const filtered = filterDailyFlights(items, {
     region,
@@ -40,6 +52,8 @@ export function LandingPage() {
     "landing",
     !flights.isPending && boardGroups.length > 0,
   );
+  const offerSamples = selectCategoryOfferSamples(offers.data.items);
+  const offerToday = offers.data.date !== "" ? offers.data.date : taipeiTodayDate();
 
   return (
     <div className="landing-editorial flex min-h-dvh flex-col">
@@ -50,25 +64,41 @@ export function LandingPage() {
             <h1 className="text-[27px] leading-[1.25] font-black text-balance tracking-tight text-slate-900 sm:text-4xl md:text-5xl lg:text-[3.5rem]">
               {t("landing.title")}
             </h1>
-            <div className="mt-6 inline-flex flex-wrap items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs">
-              <span className="inline-flex items-center gap-1.5">
-                <PlaneTakeoff aria-hidden="true" className="size-4 text-sprout-600" />
+            <div className="mt-6 inline-flex max-w-full flex-nowrap items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white/85 px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs sm:gap-2.5 sm:px-4 sm:py-2.5 sm:text-sm">
+              <span className="inline-flex items-center gap-1">
+                <PlaneTakeoff aria-hidden="true" className="size-3.5 text-sprout-600 sm:size-4" />
                 <span>{t("landing.step1")}</span>
               </span>
-              <ArrowRight aria-hidden="true" className="size-3.5 text-slate-300" />
-              <span className="inline-flex items-center gap-1.5">
-                <ReceiptText aria-hidden="true" className="size-4 text-amber-600" />
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Tag aria-hidden="true" className="size-3.5 text-[#C8312B] sm:size-4" />
                 <span>{t("landing.step2")}</span>
               </span>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <ReceiptText aria-hidden="true" className="size-3.5 text-amber-600 sm:size-4" />
+                <span>{t("landing.step3")}</span>
+              </span>
             </div>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-8 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <Link
                 to="/flights"
-                className="press-pill inline-flex items-center gap-3 rounded-full bg-sprout-500 px-7 py-3.5 text-sm font-bold text-white shadow-md shadow-sprout-500/20 transition-colors hover:bg-sprout-600"
+                className="press-pill inline-flex items-center gap-2 rounded-full bg-sprout-500 px-5 py-3 text-sm font-bold whitespace-nowrap text-white shadow-md shadow-sprout-500/20 transition-colors hover:bg-sprout-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:gap-2.5 sm:px-6 sm:py-3.5"
               >
                 <PlaneTakeoff aria-hidden="true" className="size-4" />
                 <span>{t("landing.exploreFlights")}</span>
                 <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <Link
+                to="/offers"
+                className="press-pill inline-flex items-center gap-2 rounded-full border border-sprout-500 bg-white/90 px-5 py-3 text-sm font-bold whitespace-nowrap text-sprout-700 transition-colors hover:bg-sprout-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:px-6 sm:py-3.5"
+              >
+                <Tag aria-hidden="true" className="size-4" />
+                <span>{t("landing.exploreOffers")}</span>
               </Link>
             </div>
           </div>
@@ -143,6 +173,39 @@ export function LandingPage() {
               </div>
             </section>
 
+            {!offers.isPending && !offers.isError && offerSamples.length > 0 && (
+              <section
+                aria-label={t("landing.offers.title")}
+                className="-mx-3 min-w-0 rounded-[1.75rem] border border-sprout-200/75 bg-white/95 p-3 shadow-lg shadow-slate-900/[0.04] backdrop-blur-sm sm:mx-0 sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold text-slate-900">
+                    {t("landing.offers.title")}
+                  </h2>
+                  <Link
+                    to="/offers"
+                    className="shrink-0 text-xs font-bold text-sprout-600 hover:text-sprout-800"
+                  >
+                    {t("landing.offers.viewMore")} →
+                  </Link>
+                </div>
+                <ul className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+                  {offerSamples.map((offer) => (
+                    <li key={offer.id} className="grid min-w-0">
+                      <OfferTile
+                        offer={offer}
+                        today={offerToday}
+                        onOpen={(clicked, trigger) => {
+                          offerTriggerRef.current = trigger;
+                          setSelectedOffer(clicked);
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <div className="clay-receipt flex items-center justify-between gap-4 rounded-3xl px-5 py-4">
               <div className="flex items-center gap-3.5">
                 <CategoryIcon category="餐飲" className="size-11 shrink-0" />
@@ -180,6 +243,14 @@ export function LandingPage() {
           </span>
         </div>
       </footer>
+      <OfferCouponDialog
+        offer={selectedOffer}
+        today={offerToday}
+        returnFocusTo={offerTriggerRef.current}
+        onClose={() => {
+          setSelectedOffer(null);
+        }}
+      />
     </div>
   );
 }

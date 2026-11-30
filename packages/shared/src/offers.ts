@@ -156,3 +156,13 @@ export function selectTodaysOffer(items: readonly OfferItem[], today: string): O
   const endingSoon = tracked.find((item) => isOfferEndingSoon(item.endDate, today));
   return endingSoon ?? tracked[0] ?? null;
 }
+
+/** Picks the newest valid Offer per Offer Category (up to 4) for the landing page preview. */
+export function selectCategoryOfferSamples(items: readonly OfferItem[]): OfferItem[] {
+  const samples: OfferItem[] = [];
+  for (const category of OFFER_CATEGORIES) {
+    const match = items.find((item) => item.category === category);
+    if (match !== undefined) samples.push(match);
+  }
+  return samples;
+}

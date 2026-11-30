@@ -11,26 +11,30 @@ describe("public landing route", () => {
       ...(signedIn ? { cookieUser: makeUser("小宇") } : {}),
     });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "搶低價機票，出遊好分帳。" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "搶低價機票、撿日常好康，出遊好分帳。",
+      }),
     ).toBeVisible();
     expect(router.state.location.pathname).toBe("/landing");
     expect(screen.queryByRole("navigation", { name: "側邊導覽" })).toBeNull();
-    expect(screen.getByRole("link", { name: /逛完整機票看板/ })).toHaveAttribute(
-      "href",
-      "/flights",
-    );
+    expect(screen.getByRole("link", { name: /逛機票看板/ })).toHaveAttribute("href", "/flights");
+    expect(screen.getByRole("link", { name: /^逛好康$/ })).toHaveAttribute("href", "/offers");
     expect(screen.getByRole("region", { name: "今日浮動特價機票" })).toBeVisible();
 
-    // Only one /flights CTA (Hero) & one sign-in entry (top header)
+    // Hero flight + offers CTAs & one sign-in entry (top header)
     expect(screen.getAllByRole("link", { name: "登入" })).toHaveLength(1);
     expect(screen.queryByRole("link", { name: "登入開始使用" })).toBeNull();
     expect(screen.queryByRole("link", { name: "低價機票" })).toBeNull();
     expect(screen.queryByText(/低價機票雷達 × 出遊分帳/)).toBeNull();
     expect(screen.queryByText(/不用註冊就能逛/)).toBeNull();
 
-    // Concise 2-step visual guide without 01/02/03 AI bento cards or Trip.com text
-    expect(screen.getByText("挑台灣低價機票")).toBeVisible();
-    expect(screen.getByText("回小芽一鍵分帳")).toBeVisible();
+    // Concise 3-step visual guide on one line without Trip.com text
+    expect(screen.getByText("挑機票")).toBeVisible();
+    expect(screen.getByText("撿好康")).toBeVisible();
+    expect(screen.getByText("回小芽分帳")).toBeVisible();
+    const stepsRow = screen.getByText("挑機票").closest("div");
+    expect(stepsRow).toHaveClass("whitespace-nowrap");
     expect(screen.queryByRole("heading", { level: 3, name: "每日低價雷達" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/Trip\.com/i);
 
@@ -143,10 +147,108 @@ describe("public landing route", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-        name: "Find the flight. Split the trip.",
+        name: "Find flights, snag daily offers, split trips easily.",
       }),
     ).toBeVisible();
     expect(screen.getByText("Sprout")).toBeVisible();
     expect(await screen.findByText("Sample fares. Live deals arrive daily at 8 AM.")).toBeVisible();
+  });
+
+  it("shows Today's Offers per Offer Category after the flight board, opens a coupon dialog on tap, and hides when empty", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp({ path: "/landing" });
+    api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        {
+          id: "outside-bogo",
+          brand: "麥當勞",
+          category: "",
+          title: "大薯買一送一",
+          startDate: "2026-11-30",
+          endDate: "2026-12-03",
+          isBogo: true,
+          imageUrl: "",
+        },
+        {
+          id: "conv-new",
+          brand: "7-eleven",
+          category: "convenience",
+          title: "美式買一送一最新",
+          startDate: "2026-11-30",
+          endDate: "2026-12-05",
+          isBogo: true,
+          imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
+        },
+        {
+          id: "conv-old",
+          brand: "familymart",
+          category: "convenience",
+          title: "霜淇淋舊優惠",
+          startDate: "2026-11-26",
+          endDate: "2026-12-05",
+          isBogo: false,
+          imageUrl: "",
+        },
+        {
+          id: "hyper-1",
+          brand: "costco",
+          category: "hypermarket",
+          title: "會員護照",
+          startDate: "2026-11-29",
+          endDate: "2026-12-10",
+          isBogo: false,
+          imageUrl: "",
+        },
+        {
+          id: "cafe-1",
+          brand: "starbucks",
+          category: "cafe",
+          title: "好友分享日",
+          startDate: "2026-11-29",
+          endDate: "2026-12-02",
+          isBogo: false,
+          imageUrl: "",
+        },
+      ],
+    };
+
+    const offersSection = await screen.findByRole("region", { name: "今日好康" });
+    const flightBoard = screen.getByRole("region", { name: "今日浮動特價機票" });
+    const splitCard = screen.getByText("一筆開銷，自動算清");
+    expect(
+      flightBoard.compareDocumentPosition(offersSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      offersSection.compareDocumentPosition(splitCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(within(offersSection).getByRole("link", { name: /逛全部好康/ })).toHaveAttribute(
+      "href",
+      "/offers",
+    );
+
+    const tiles = within(offersSection).getAllByRole("button");
+    expect(tiles).toHaveLength(3);
+    expect(within(offersSection).getByRole("button", { name: /美式買一送一最新/ })).toBeVisible();
+    expect(within(offersSection).queryByRole("button", { name: /霜淇淋舊優惠/ })).toBeNull();
+    expect(within(offersSection).queryByRole("button", { name: /大薯買一送一/ })).toBeNull();
+
+    // Tap tile -> opens coupon dialog, close -> returns focus
+    const firstTile = tiles[0];
+    if (firstTile === undefined) throw new Error("Expected Offer sample tile");
+    await user.click(firstTile);
+    const dialog = await screen.findByRole("dialog", { name: "美式買一送一最新" });
+    await user.click(within(dialog).getByRole("button", { name: "關閉優惠券" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(firstTile).toHaveFocus();
+  });
+
+  it("hides Today's Offers section on /landing when there are no category Offers", async () => {
+    renderApp({ path: "/landing" });
+    expect(await screen.findByRole("region", { name: "今日浮動特價機票" })).toBeVisible();
+    await Promise.resolve();
+    expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
   });
 });
