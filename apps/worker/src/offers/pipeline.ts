@@ -71,8 +71,10 @@ export interface ParsedOfferDates {
 }
 
 /**
- * Extracts validity dates from a coupondm post title.
- * Tracer bullet (#249): `【YYYY/M/D 止】` (with or without a space); start = post date.
+ * Extracts validity dates from a coupondm post title:
+ * - `【YYYY/M/D-M/D】` (or with explicit end year); gives both dates
+ * - `【YYYY/M/D 當日…】` starts and ends that single day
+ * - `【YYYY/M/D 止】` (with or without a space); start = post date
  */
 export function parseOfferDates(
   unescapedTitle: string,
@@ -80,6 +82,35 @@ export function parseOfferDates(
 ): ParsedOfferDates | null {
   const postDate = postDateRaw.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(postDate) || !isValidCalendarDate(postDate)) return null;
+
+  const range =
+    /【\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*[-–~]\s*(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})\s*】/.exec(
+      unescapedTitle,
+    );
+  if (range !== null) {
+    const startYear = Number(range[1]);
+    const startMonth = Number(range[2]);
+    const startDay = Number(range[3]);
+    const endMonth = Number(range[5]);
+    const endDay = Number(range[6]);
+    const endYear =
+      range[4] !== undefined
+        ? Number(range[4])
+        : endMonth < startMonth || (endMonth === startMonth && endDay < startDay)
+          ? startYear + 1
+          : startYear;
+    const startDate = toIsoDate(startYear, startMonth, startDay);
+    const endDate = toIsoDate(endYear, endMonth, endDay);
+    if (startDate === null || endDate === null || startDate > endDate) return null;
+    return { startDate, endDate, matchedBracket: range[0] };
+  }
+
+  const singleDay = /【\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*當日[^】]*】/.exec(unescapedTitle);
+  if (singleDay !== null) {
+    const dayDate = toIsoDate(Number(singleDay[1]), Number(singleDay[2]), Number(singleDay[3]));
+    if (dayDate === null) return null;
+    return { startDate: dayDate, endDate: dayDate, matchedBracket: singleDay[0] };
+  }
 
   const endOnly = /【\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*止\s*】/.exec(unescapedTitle);
   if (endOnly !== null) {
@@ -156,7 +187,18 @@ export function cleanOfferTitle(
 export interface CollectedOffers {
   runDate: string;
   succeededBrands: string[];
+  bogoSucceeded: boolean;
   offers: OfferRow[];
+}
+
+function extractOutsideBrand(unescapedTitle: string): string | null {
+  const idx = unescapedTitle.indexOf("》");
+  if (idx <= 0) return null;
+  const raw = unescapedTitle
+    .slice(0, idx)
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+/gu, "")
+    .trim();
+  return raw === "" ? null : raw;
 }
 
 export function collectOffers(
@@ -165,7 +207,9 @@ export function collectOffers(
 ): CollectedOffers {
   const byPostId = new Map<number, OfferRow>();
   const succeededBrands: string[] = [];
+  let bogoSucceeded = false;
 
+  // First pass: tracked brand categories take ownership of any post in them.
   for (const res of results) {
     if (!res.ok || res.source === null) continue;
     succeededBrands.push(res.source.brandId);
@@ -211,9 +255,56 @@ export function collectOffers(
     }
   }
 
+  // Second pass: 買一送一 marks BOGO on tracked posts and adds outside brands with category "".
+  for (const res of results) {
+    if (!res.ok || res.source !== null || res.coupondmCategoryId !== BOGO_COUPONDM_CATEGORY_ID) {
+      continue;
+    }
+    bogoSucceeded = true;
+
+    for (const post of res.posts) {
+      const existing = byPostId.get(post.id);
+      if (existing !== undefined) {
+        existing.isBogo = 1;
+        continue;
+      }
+
+      const unescaped = unescapeHtml(post.title.rendered);
+      if (isDailyRoundupTitle(unescaped)) continue;
+
+      const parsedDates = parseOfferDates(unescaped, post.date);
+      if (parsedDates === null) continue;
+      if (parsedDates.endDate < today) continue;
+
+      const outsideBrand = extractOutsideBrand(unescaped);
+      if (outsideBrand === null) continue;
+
+      const cleanedTitle = cleanOfferTitle(unescaped, parsedDates.matchedBracket, [outsideBrand]);
+      if (cleanedTitle === "") continue;
+
+      const imageUrl =
+        typeof post.jetpack_featured_media_url === "string"
+          ? post.jetpack_featured_media_url.trim()
+          : "";
+
+      byPostId.set(post.id, {
+        postId: post.id,
+        brand: outsideBrand,
+        category: "",
+        title: cleanedTitle,
+        startDate: parsedDates.startDate,
+        endDate: parsedDates.endDate,
+        isBogo: 1,
+        imageUrl,
+        runDate: today,
+      });
+    }
+  }
+
   return {
     runDate: today,
     succeededBrands,
+    bogoSucceeded,
     offers: [...byPostId.values()],
   };
 }

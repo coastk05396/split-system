@@ -29,12 +29,16 @@ export async function refreshOffers(
   const categoryResults = await source.fetchCategories();
   const collected = collectOffers(categoryResults, today);
 
-  if (collected.succeededBrands.length === 0) {
+  if (collected.succeededBrands.length === 0 && !collected.bogoSucceeded) {
     return [];
   }
 
   const keepIdsJson = JSON.stringify(collected.offers.map((o) => o.postId));
   const succeededBrandsJson = JSON.stringify(collected.succeededBrands);
+  const notInKeep =
+    collected.offers.length > 0
+      ? sql`${offers.postId} NOT IN (SELECT value FROM json_each(${keepIdsJson}))`
+      : undefined;
   const insertStmts = [];
   for (let i = 0; i < collected.offers.length; i += D1_INSERT_CHUNK_SIZE) {
     const chunk = collected.offers.slice(i, i + D1_INSERT_CHUNK_SIZE);
@@ -60,16 +64,21 @@ export async function refreshOffers(
 
   await db.batch([
     db.delete(offers).where(lt(offers.endDate, today)),
-    db
-      .delete(offers)
-      .where(
-        and(
-          sql`${offers.brand} IN (SELECT value FROM json_each(${succeededBrandsJson}))`,
-          collected.offers.length > 0
-            ? sql`${offers.postId} NOT IN (SELECT value FROM json_each(${keepIdsJson}))`
-            : undefined,
-        ),
-      ),
+    ...(collected.succeededBrands.length > 0
+      ? [
+          db
+            .delete(offers)
+            .where(
+              and(
+                sql`${offers.brand} IN (SELECT value FROM json_each(${succeededBrandsJson}))`,
+                notInKeep,
+              ),
+            ),
+        ]
+      : []),
+    ...(collected.bogoSucceeded
+      ? [db.delete(offers).where(and(sql`${offers.category} = ''`, notInKeep))]
+      : []),
     db
       .insert(offersRuns)
       .values({ id: 1, runDate: today, completedAt: now })

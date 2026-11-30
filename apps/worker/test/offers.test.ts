@@ -64,65 +64,135 @@ describe("coupondm Offers cron through the public route", () => {
     vi.restoreAllMocks();
   });
 
-  it("parses 7-Eleven posts, cleans titles, drops roundups and undated posts, and returns valid Offers newest start first", async () => {
-    const calls = stubCoupondm(() => [
-      {
-        id: 101,
-        date: "2026-11-28T09:00:00",
-        title: {
-          rendered:
-            "7-ELEVEN》☕好茶不打烊 HAPPY HOURS！指定時間、指定品項買一送一！！【2026/12/2 止】",
-        },
-        categories: [680787152, 680788733],
-        jetpack_featured_media_url:
-          "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
-      },
-      {
-        id: 102,
-        date: "2026-11-30T05:00:00",
-        title: {
-          rendered:
-            "7-ELEVEN》&#8220;7-11&#8221;【會員日】統一超商咖啡第2杯半價｜促銷目錄 優惠內容【2026/12/10止】",
-        },
-        categories: [680787152],
-        jetpack_featured_media_url:
-          "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/coffee.jpg",
-      },
-      {
-        id: 103,
-        date: "2026-11-30T04:00:00",
-        title: {
-          rendered:
-            "2026 今天飲料買一送一、第二杯半價》11月30日 星巴克、7-11（每日更新）【2026/11/30 止】",
-        },
-        categories: [680787152],
-        jetpack_featured_media_url:
-          "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/roundup.jpg",
-      },
-      {
-        id: 104,
-        date: "2026-11-30T04:00:00",
-        title: { rendered: "7-ELEVEN》沒有結束日期的文章" },
-        categories: [680787152],
-      },
-      {
-        id: 105,
-        date: "2026-11-20T09:00:00",
-        title: { rendered: "7-ELEVEN》已過期優惠【2026/11/29 止】" },
-        categories: [680787152],
-      },
-    ]);
+  it("parses all tracked brands and date forms, cleans titles, drops roundups and undated posts, and dedupes multi-category posts", async () => {
+    const calls = stubCoupondm((categoryId) => {
+      if (categoryId === 680787152) {
+        return [
+          {
+            id: 101,
+            date: "2026-11-28T09:00:00",
+            title: {
+              rendered:
+                "7-ELEVEN》☕好茶不打烊 HAPPY HOURS！指定時間、指定品項買一送一！！【2026/12/2 止】",
+            },
+            categories: [680787152, 680788733],
+            jetpack_featured_media_url:
+              "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
+          },
+          {
+            id: 102,
+            date: "2026-11-30T05:00:00",
+            title: {
+              rendered:
+                "7-ELEVEN》&#8220;7-11&#8221;【會員日】統一超商咖啡第2杯半價｜促銷目錄 優惠內容【2026/12/10止】",
+            },
+            categories: [680787152],
+            jetpack_featured_media_url:
+              "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/coffee.jpg",
+          },
+          {
+            id: 103,
+            date: "2026-11-30T04:00:00",
+            title: {
+              rendered:
+                "2026 今天飲料買一送一、第二杯半價》11月30日 星巴克、7-11（每日更新）【2026/11/30 止】",
+            },
+            categories: [680787152],
+          },
+          {
+            id: 104,
+            date: "2026-11-30T04:00:00",
+            title: { rendered: "7-ELEVEN》沒有結束日期的文章" },
+            categories: [680787152],
+          },
+          {
+            id: 105,
+            date: "2026-11-20T09:00:00",
+            title: { rendered: "7-ELEVEN》已過期優惠【2026/11/29 止】" },
+            categories: [680787152],
+          },
+        ];
+      }
+      if (categoryId === 680787174) {
+        return [
+          {
+            id: 106,
+            date: "2026-11-29T08:00:00",
+            title: { rendered: "好市多》好市多會員護照【2026/11/30-12/18】" },
+            categories: [680787174],
+          },
+        ];
+      }
+      if (categoryId === 680787298) {
+        return [
+          {
+            id: 107,
+            date: "2026-11-25T08:00:00",
+            title: { rendered: "星巴克》星巴克好友分享日【2026/11/30 當日11:00-20:00】" },
+            categories: [680787298],
+          },
+          // Also filed under FamilyMart (108 below): stored only once.
+          {
+            id: 108,
+            date: "2026-11-29T08:00:00",
+            title: { rendered: "跨店優惠【2026/11/30 當日】" },
+            categories: [680787160, 680787298],
+          },
+        ];
+      }
+      if (categoryId === 680787160) {
+        return [
+          {
+            id: 108,
+            date: "2026-11-29T08:00:00",
+            title: { rendered: "跨店優惠【2026/11/30 當日】" },
+            categories: [680787160, 680787298],
+          },
+        ];
+      }
+      return [];
+    });
 
     await runScheduled(OFFERS_CRON, env, clock.now);
 
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.categoryId).toBe(680787152);
+    expect(calls).toHaveLength(17);
+    expect(new Set(calls.map((c) => c.categoryId)).size).toBe(17);
     expect(calls[0]?.userAgent).toBeTruthy();
 
     const body = await readOffers();
     expect(body.date).toBe("2026-11-30");
     expect(body.updatedAt).toBe(new Date(clock.now).toISOString());
     expect(body.items).toEqual([
+      {
+        id: "108",
+        brand: "familymart",
+        category: "convenience",
+        title: "跨店優惠",
+        startDate: "2026-11-30",
+        endDate: "2026-11-30",
+        isBogo: false,
+        imageUrl: "",
+      },
+      {
+        id: "107",
+        brand: "starbucks",
+        category: "cafe",
+        title: "好友分享日",
+        startDate: "2026-11-30",
+        endDate: "2026-11-30",
+        isBogo: false,
+        imageUrl: "",
+      },
+      {
+        id: "106",
+        brand: "costco",
+        category: "hypermarket",
+        title: "會員護照",
+        startDate: "2026-11-30",
+        endDate: "2026-12-18",
+        isBogo: false,
+        imageUrl: "",
+      },
       {
         id: "102",
         brand: "7-eleven",
@@ -144,6 +214,57 @@ describe("coupondm Offers cron through the public route", () => {
         imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
       },
     ]);
+  });
+
+  it("keeps a failing category's previous Offers while succeeded categories update", async () => {
+    stubCoupondm((categoryId) => {
+      if (categoryId === 680787152) {
+        return [
+          {
+            id: 401,
+            date: "2026-11-29T09:00:00",
+            title: { rendered: "7-ELEVEN》舊活動【2026/12/5 止】" },
+            categories: [680787152],
+          },
+        ];
+      }
+      if (categoryId === 680787160) {
+        return [
+          {
+            id: 402,
+            date: "2026-11-29T09:00:00",
+            title: { rendered: "全家》霜淇淋買一送一【2026/12/5 止】" },
+            categories: [680787160],
+          },
+        ];
+      }
+      return [];
+    });
+    await runScheduled(OFFERS_CRON, env, clock.now);
+    expect((await readOffers()).items.map((i) => i.id)).toEqual(["402", "401"]);
+
+    // Next run: 7-Eleven updates to 403, FamilyMart fails with 500 -> 402 stays!
+    clock.now += 3_600_000;
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubCoupondm((categoryId) => {
+      if (categoryId === 680787160) return new Response("upstream error", { status: 500 });
+      if (categoryId === 680787152) {
+        return [
+          {
+            id: 403,
+            date: "2026-11-30T09:00:00",
+            title: { rendered: "7-ELEVEN》新活動【2026/12/6 止】" },
+            categories: [680787152],
+          },
+        ];
+      }
+      return [];
+    });
+    await runScheduled(OFFERS_CRON, env, clock.now);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+
+    const after = await readOffers();
+    expect(after.items.map((i) => i.id)).toEqual(["403", "402"]);
   });
 
   it("drops Offers that ended before today in Asia/Taipei on subsequent runs", async () => {
@@ -195,7 +316,7 @@ describe("coupondm Offers cron through the public route", () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("network down")));
     await runScheduled(OFFERS_CRON, env, clock.now);
 
-    expect(errSpy).toHaveBeenCalledTimes(3);
+    expect(errSpy).toHaveBeenCalledTimes(3 * 17);
     for (const [line] of errSpy.mock.calls) {
       expect(String(line)).not.toContain("coupondm.com");
       expect(String(line)).toContain("offers_category_fetch_failed");

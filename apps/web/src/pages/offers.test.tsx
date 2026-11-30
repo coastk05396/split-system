@@ -191,4 +191,51 @@ describe("public offers board (/offers)", () => {
     if (firstTileImg !== null) fireEvent.error(firstTileImg);
     expect(tile.querySelector("img")).toBeNull();
   });
+
+  it("filters by Offer Category with pressed state, counts, live announcement, and empty state", async () => {
+    const user = userEvent.setup();
+    const view = renderApp({ path: "/offers" });
+    view.api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        offer("1", { brand: "7-eleven", category: "convenience", title: "超商咖啡優惠" }),
+        offer("2", { brand: "costco", category: "hypermarket", title: "會員護照" }),
+        offer("3", { brand: "starbucks", category: "cafe", title: "好友分享日" }),
+      ],
+    };
+
+    const filterGroup = await screen.findByRole("group", { name: "篩選好康類別" });
+    const allBtn = within(filterGroup).getByRole("button", { name: /全部/ });
+    const convBtn = within(filterGroup).getByRole("button", { name: /便利商店/ });
+    const hyperBtn = within(filterGroup).getByRole("button", { name: /量販店/ });
+    const superBtn = within(filterGroup).getByRole("button", { name: /超市/ });
+    const cafeBtn = within(filterGroup).getByRole("button", { name: /咖啡廳/ });
+
+    expect(allBtn).toHaveAttribute("aria-pressed", "true");
+    expect(allBtn).toHaveTextContent("3");
+    expect(convBtn).toHaveAttribute("aria-pressed", "false");
+    expect(convBtn).toHaveTextContent("1");
+    expect(hyperBtn).toHaveTextContent("1");
+    expect(superBtn).toHaveTextContent("0");
+    expect(cafeBtn).toHaveTextContent("1");
+
+    // Filter to hypermarket
+    await user.click(hyperBtn);
+    expect(hyperBtn).toHaveAttribute("aria-pressed", "true");
+    expect(allBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /會員護照/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /超商咖啡優惠/ })).toBeNull();
+    expect(screen.getByText("已切換至「量販店」，共 1 筆好康")).toBeInTheDocument();
+
+    // Filter to empty supermarket category -> empty state
+    await user.click(superBtn);
+    expect(superBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("今天還沒有這類好康，明天早上 06:00 再來看看！")).toBeVisible();
+
+    // Clicking active filter again resets to All
+    await user.click(superBtn);
+    expect(allBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /好友分享日/ })).toBeVisible();
+  });
 });
