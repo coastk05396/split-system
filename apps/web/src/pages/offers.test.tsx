@@ -206,12 +206,18 @@ describe("public offers board (/offers)", () => {
     };
 
     const filterGroup = await screen.findByRole("group", { name: "篩選好康類別" });
+    const buttons = within(filterGroup).getAllByRole("button");
+    expect(buttons[0]).toHaveTextContent("今天買一送一");
+    const bogoBtn = within(filterGroup).getByRole("button", { name: /今天買一送一/ });
     const allBtn = within(filterGroup).getByRole("button", { name: /全部/ });
     const convBtn = within(filterGroup).getByRole("button", { name: /便利商店/ });
     const hyperBtn = within(filterGroup).getByRole("button", { name: /量販店/ });
     const superBtn = within(filterGroup).getByRole("button", { name: /超市/ });
     const cafeBtn = within(filterGroup).getByRole("button", { name: /咖啡廳/ });
 
+    expect(bogoBtn).toHaveAttribute("aria-pressed", "false");
+    expect(bogoBtn).toHaveTextContent("0");
+    expect(bogoBtn).toHaveClass("bg-[#C8312B]");
     expect(allBtn).toHaveAttribute("aria-pressed", "true");
     expect(allBtn).toHaveTextContent("3");
     expect(convBtn).toHaveAttribute("aria-pressed", "false");
@@ -237,5 +243,66 @@ describe("public offers board (/offers)", () => {
     await user.click(superBtn);
     expect(allBtn).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /好友分享日/ })).toBeVisible();
+  });
+
+  it("shows Today's BOGO with tracked + outside brands, renders outside brand neutrally in English, and excludes outside brands from All", async () => {
+    const user = userEvent.setup();
+    const enUser = { ...makeUser("Alex"), language: "en" as const };
+    renderApp({ path: "/offers", cookieUser: enUser }).api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        offer("1", {
+          brand: "7-eleven",
+          category: "convenience",
+          title: "大杯美式買一送一",
+          isBogo: true,
+        }),
+        offer("2", {
+          brand: "麥當勞",
+          category: "",
+          title: "大薯買一送一",
+          isBogo: true,
+          imageUrl: "",
+        }),
+        offer("3", {
+          brand: "costco",
+          category: "hypermarket",
+          title: "會員護照特價",
+          isBogo: false,
+        }),
+      ],
+    };
+
+    const filterGroup = await screen.findByRole("group", { name: "Filter offers by category" });
+    const bogoBtn = within(filterGroup).getByRole("button", { name: /BOGO today/ });
+    const allBtn = within(filterGroup).getByRole("button", { name: /All/ });
+
+    // All excludes outside BOGO-only brands
+    expect(allBtn).toHaveTextContent("2");
+    expect(bogoBtn).toHaveTextContent("2");
+    expect(screen.queryByRole("button", { name: /大薯買一送一/ })).toBeNull();
+
+    const elevenTile = screen.getByRole("button", { name: /大杯美式買一送一/ });
+    expect(within(elevenTile).getByText("BOGO")).toBeVisible();
+    // Image area does not wrap the BOGO badge
+    const imageWrapper = elevenTile.querySelector("img")?.parentElement;
+    expect(imageWrapper).not.toBeNull();
+    if (imageWrapper != null) {
+      expect(within(imageWrapper).queryByText("BOGO")).toBeNull();
+    }
+
+    // Switch to BOGO today -> red pressed ring, shows both tracked + outside BOGO
+    await user.click(bogoBtn);
+    expect(bogoBtn).toHaveAttribute("aria-pressed", "true");
+    expect(bogoBtn).toHaveClass("bg-[#9B1C1C]");
+
+    const outsideTile = screen.getByRole("button", { name: /大薯買一送一/ });
+    expect(outsideTile).toBeVisible();
+    // Outside brand keeps its Chinese source brand name even in English and has neutral chip
+    expect(outsideTile).toHaveTextContent("麥當勞");
+    expect(outsideTile.querySelector('[data-brand-chip="麥當勞"]')).not.toBeNull();
+    expect(within(outsideTile).getByText("BOGO")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /會員護照特價/ })).toBeNull();
   });
 });

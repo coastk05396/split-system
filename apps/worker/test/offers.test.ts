@@ -155,8 +155,8 @@ describe("coupondm Offers cron through the public route", () => {
 
     await runScheduled(OFFERS_CRON, env, clock.now);
 
-    expect(calls).toHaveLength(17);
-    expect(new Set(calls.map((c) => c.categoryId)).size).toBe(17);
+    expect(calls).toHaveLength(18);
+    expect(new Set(calls.map((c) => c.categoryId)).size).toBe(18);
     expect(calls[0]?.userAgent).toBeTruthy();
 
     const body = await readOffers();
@@ -316,7 +316,7 @@ describe("coupondm Offers cron through the public route", () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("network down")));
     await runScheduled(OFFERS_CRON, env, clock.now);
 
-    expect(errSpy).toHaveBeenCalledTimes(3 * 17);
+    expect(errSpy).toHaveBeenCalledTimes(3 * 18);
     for (const [line] of errSpy.mock.calls) {
       expect(String(line)).not.toContain("coupondm.com");
       expect(String(line)).toContain("offers_category_fetch_failed");
@@ -325,5 +325,88 @@ describe("coupondm Offers cron through the public route", () => {
     const body = await readOffers();
     expect(body.updatedAt).toBe(new Date(initialTime).toISOString());
     expect(body.items.map((item) => item.id)).toEqual(["301"]);
+  });
+
+  it("collects Today's BOGO for tracked and outside brands, dedupes tracked overlap, and preserves prior BOGO-only rows on fetch failure", async () => {
+    stubCoupondm((categoryId) => {
+      if (categoryId === 680787152) {
+        return [
+          {
+            id: 501,
+            date: "2026-11-30T08:00:00",
+            // Does not include 680788733 on categories array, yet appears in 買一送一 feed below.
+            title: { rendered: "7-ELEVEN》美式咖啡優惠【2026/12/4 止】" },
+            categories: [680787152],
+          },
+        ];
+      }
+      if (categoryId === 680788733) {
+        return [
+          {
+            id: 501,
+            date: "2026-11-30T08:00:00",
+            title: { rendered: "7-ELEVEN》美式咖啡優惠【2026/12/4 止】" },
+            categories: [680787152, 680788733],
+          },
+          {
+            id: 502,
+            date: "2026-11-30T09:00:00",
+            title: { rendered: "麥當勞》大薯買一送一【2026/12/3 止】" },
+            categories: [680788733],
+            jetpack_featured_media_url:
+              "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/fries.jpg",
+          },
+        ];
+      }
+      return [];
+    });
+
+    await runScheduled(OFFERS_CRON, env, clock.now);
+    const first = await readOffers();
+    expect(first.items).toEqual([
+      {
+        id: "502",
+        brand: "麥當勞",
+        category: "",
+        title: "大薯買一送一",
+        startDate: "2026-11-30",
+        endDate: "2026-12-03",
+        isBogo: true,
+        imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/fries.jpg",
+      },
+      {
+        id: "501",
+        brand: "7-eleven",
+        category: "convenience",
+        title: "美式咖啡優惠",
+        startDate: "2026-11-30",
+        endDate: "2026-12-04",
+        isBogo: true,
+        imageUrl: "",
+      },
+    ]);
+
+    // If 買一送一 fails on the next run while tracked succeeds, outside-brand 502 stays.
+    clock.now += 3_600_000;
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubCoupondm((categoryId) => {
+      if (categoryId === 680788733) return new Response("boom", { status: 502 });
+      if (categoryId === 680787152) {
+        return [
+          {
+            id: 501,
+            date: "2026-11-30T08:00:00",
+            title: { rendered: "7-ELEVEN》美式咖啡優惠【2026/12/4 止】" },
+            categories: [680787152],
+          },
+        ];
+      }
+      return [];
+    });
+
+    await runScheduled(OFFERS_CRON, env, clock.now);
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    const afterFailure = await readOffers();
+    expect(afterFailure.items.map((item) => item.id)).toEqual(["502", "501"]);
   });
 });

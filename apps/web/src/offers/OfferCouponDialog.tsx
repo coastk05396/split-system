@@ -64,6 +64,11 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
             ) : (
               <span className="text-sm font-medium text-ink-muted">{validity.text}</span>
             )}
+            {offer.isBogo && (
+              <span className="inline-flex items-center rounded-full bg-[#FDE8E6] px-2.5 py-1 text-xs font-bold text-[#A3221D]">
+                {t("offers.bogoTag")}
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -11,9 +11,10 @@ import { useOffers } from "../offers/api.js";
 import { OfferCouponDialog } from "../offers/OfferCouponDialog.js";
 import { OfferTile } from "../offers/OfferTile.js";
 
-type OfferFilter = "all" | OfferCategory;
+type OfferFilter = "bogo" | "all" | OfferCategory;
 
 const FILTER_LABELS: Record<OfferFilter, MessageId> = {
+  bogo: "offers.filter.bogo",
   all: "offers.filter.all",
   convenience: "offers.category.convenience",
   hypermarket: "offers.category.hypermarket",
@@ -21,7 +22,7 @@ const FILTER_LABELS: Record<OfferFilter, MessageId> = {
   cafe: "offers.category.cafe",
 };
 
-const CATEGORY_FILTERS: readonly OfferFilter[] = ["all", ...OFFER_CATEGORIES];
+const CATEGORY_FILTERS: readonly OfferFilter[] = ["bogo", "all", ...OFFER_CATEGORIES];
 
 function formatUpdatedAt(iso: string): { date: string; time: string } {
   const parsed = new Date(iso);
@@ -53,8 +54,10 @@ export function OffersPage() {
 
   const { date, updatedAt, items } = query.data;
   const today = date !== "" ? date : taipeiTodayDate();
+  const bogoOffers = items.filter((item) => item.isBogo);
   const categoryOffers = items.filter((item) => item.category !== "");
   const counts: Record<OfferFilter, number> = {
+    bogo: bogoOffers.length,
     all: categoryOffers.length,
     convenience: categoryOffers.filter((o) => o.category === "convenience").length,
     hypermarket: categoryOffers.filter((o) => o.category === "hypermarket").length,
@@ -62,7 +65,11 @@ export function OffersPage() {
     cafe: categoryOffers.filter((o) => o.category === "cafe").length,
   };
   const visibleOffers =
-    filter === "all" ? categoryOffers : categoryOffers.filter((item) => item.category === filter);
+    filter === "bogo"
+      ? bogoOffers
+      : filter === "all"
+        ? categoryOffers
+        : categoryOffers.filter((item) => item.category === filter);
   const updated = updatedAt !== null ? formatUpdatedAt(updatedAt) : null;
   const activeFilterLabel = t(FILTER_LABELS[filter]);
 
@@ -74,11 +81,20 @@ export function OffersPage() {
         <div
           role="group"
           aria-label={t("offers.filterLabel")}
-          className="grid grid-cols-3 gap-1.5 md:flex md:flex-wrap md:items-center md:gap-2"
+          className="grid grid-cols-[1.3fr_1fr_1fr] gap-1.5 md:flex md:flex-wrap md:items-center md:gap-2"
         >
           {CATEGORY_FILTERS.map((key) => {
             const active = filter === key;
             const label = t(FILTER_LABELS[key]);
+            const pillClass =
+              key === "bogo"
+                ? active
+                  ? "border-[#9B1C1C] bg-[#9B1C1C] text-white ring-2 ring-[#9B1C1C]/35"
+                  : "border-[#C8312B] bg-[#C8312B] text-white hover:bg-[#B22924]"
+                : active
+                  ? "border-sprout-500 bg-sprout-500 text-white"
+                  : "border-fl-hair bg-white text-fl-sub hover:border-sprout-500/50";
+            const countClass = key === "bogo" || active ? "text-white/90" : "text-ink-muted";
             return (
               <button
                 key={key}
@@ -87,14 +103,16 @@ export function OffersPage() {
                 onClick={() => {
                   setFilter((prev) => (prev === key ? "all" : key));
                 }}
-                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none md:px-3.5 md:text-[13px] ${
-                  active
-                    ? "border-sprout-500 bg-sprout-500 text-white"
-                    : "border-fl-hair bg-white text-fl-sub hover:border-sprout-500/50"
-                }`}
+                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none md:px-3.5 md:text-[13px] ${pillClass}`}
               >
+                {key === "bogo" && (
+                  <span
+                    aria-hidden="true"
+                    className="size-[9px] shrink-0 rounded-full bg-[#7CC56F]"
+                  />
+                )}
                 <span className="truncate">{label}</span>
-                <span className={active ? "text-white/90" : "text-ink-muted"}>{counts[key]}</span>
+                <span className={countClass}>{counts[key]}</span>
               </button>
             );
           })}

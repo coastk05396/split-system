@@ -110,6 +110,11 @@ export function OfferTile({
           ) : (
             <span className="text-xs font-medium text-ink-muted">{validity.text}</span>
           )}
+          {offer.isBogo && (
+            <span className="inline-flex items-center rounded-full bg-[#FDE8E6] px-2 py-0.5 text-[11px] font-bold text-[#A3221D]">
+              {t("offers.bogoTag")}
+            </span>
+          )}
         </div>
       </div>
     </button>
