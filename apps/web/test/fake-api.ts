@@ -3,6 +3,7 @@ import {
   getDefaultDailyFlights,
   type Me,
   type MergePreview,
+  type OffersResponse,
 } from "@split/shared";
 import { createFakeGroups, type FakeGroups } from "./fake-groups.js";
 
@@ -44,6 +45,8 @@ export interface FakeApi {
   requests: { route: string; headers: Headers; body: string | null }[];
   /** Daily flights payload returned by public GET /api/v1/flights/daily. */
   dailyFlights: DailyFlightsResponse;
+  /** Daily store offers payload returned by public GET /api/v1/offers. */
+  offers: OffersResponse;
   /** Reference rates by "BASE-QUOTE" (scaled by 1,000,000); a missing pair answers 503 RATE_UNAVAILABLE. */
   rates: Map<string, { rateScaled: number; rateDate?: string; stale?: boolean }>;
 }
@@ -143,6 +146,11 @@ export function createFakeApi(): FakeApi {
       items: getDefaultDailyFlights("2026-11-16"),
       isFallback: false,
     },
+    offers: {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [],
+    },
     rates: new Map([
       ["USD-TWD", { rateScaled: 31_523_400 }],
       ["TWD-USD", { rateScaled: 31_723 }],
@@ -238,6 +246,8 @@ export function createFakeApi(): FakeApi {
     switch (`${method} ${url.pathname}`) {
       case "GET /api/v1/flights/daily":
         return json(api.dailyFlights);
+      case "GET /api/v1/offers":
+        return json(api.offers);
       case "POST /api/v1/auth/refresh":
         return cookieUser === null ? error("UNAUTHORIZED", 401) : issue(cookieUser);
       case "POST /api/v1/auth/google":

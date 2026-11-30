@@ -21,18 +21,21 @@ describe("app shell", () => {
       "首頁",
       "BETA機票",
       "新增",
+      "好康",
       "設定",
     ]);
     expect(tabs.getByRole("link", { name: "機票" })).toHaveAttribute("href", "/flights");
+    expect(tabs.getByRole("link", { name: "好康" })).toHaveAttribute("href", "/offers");
     const sidebar = within(screen.getByRole("navigation", { name: "側邊導覽" }));
     expect(sidebar.getByRole("link", { name: "機票" })).toHaveAttribute("href", "/flights");
+    expect(sidebar.getByRole("link", { name: "好康" })).toHaveAttribute("href", "/offers");
   });
 
-  it("redirects /stats to Home", async () => {
+  it("redirects /stats to /offers", async () => {
     const { router } = renderApp({ path: "/stats", cookieUser: makeUser("小宇") });
 
-    expect(await screen.findByRole("heading", { name: /小宇/ })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "好康" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/offers");
   });
 
   it("sends a signed-out deep link to sign-in and back after Google sign-in", async () => {

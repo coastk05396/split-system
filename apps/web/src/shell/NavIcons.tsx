@@ -175,3 +175,39 @@ export function CuteFlightsIcon({
     </svg>
   );
 }
+
+/**
+ * Cute Offers Icon: Rounded price/offer tag with a pinhole, matching the nav stroke and active tint.
+ */
+export function CuteOffersIcon({
+  active = false,
+  strokeWidth = active ? 2.4 : 1.9,
+  className = "size-5",
+  ...props
+}: NavIconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path
+        d="M12.5 3.5H6.3A2.8 2.8 0 0 0 3.5 6.3v6.2a2.5 2.5 0 0 0 .73 1.77l6.5 6.5a2.5 2.5 0 0 0 3.54 0l6.5-6.5a2.5 2.5 0 0 0 0-3.54l-6.5-6.5A2.5 2.5 0 0 0 12.5 3.5z"
+        fill={active ? "currentColor" : "none"}
+        fillOpacity={active ? 0.24 : 0}
+      />
+      <circle
+        cx="8"
+        cy="8"
+        r="1.3"
+        fill={active ? "currentColor" : "none"}
+        fillOpacity={active ? 0.5 : 0}
+      />
+    </svg>
+  );
+}

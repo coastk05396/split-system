@@ -8,6 +8,7 @@ import { flightRoutes } from "./flights/routes.js";
 import { groupRoutes } from "./groups/routes.js";
 import { lineRoutes } from "./line/routes.js";
 import { groupLedger } from "./ledger-client.js";
+import { offerRoutes } from "./offers/routes.js";
 import { rateRoutes } from "./rates/routes.js";
 import { settlementRoutes } from "./settlements/routes.js";
 import { stopRoutes } from "./stops/routes.js";
@@ -58,6 +59,7 @@ export function createApp(deps: AppDeps) {
     .route("/", settlementRoutes(deps))
     .route("/", rateRoutes(deps))
     .route("/", flightRoutes(deps))
+    .route("/", offerRoutes(deps))
     .route("/", stopRoutes(deps))
     .route("/", lineRoutes(deps));
 }

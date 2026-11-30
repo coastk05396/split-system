@@ -3,7 +3,13 @@ import type { ComponentType, ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 import { type MessageId, t } from "../i18n/messages.js";
 import { hapticTick } from "./haptics.js";
-import { CuteFlightsIcon, CuteHomeIcon, CuteSettingsIcon, type NavIconProps } from "./NavIcons.js";
+import {
+  CuteFlightsIcon,
+  CuteHomeIcon,
+  CuteOffersIcon,
+  CuteSettingsIcon,
+  type NavIconProps,
+} from "./NavIcons.js";
 import { SelectionPill } from "./SelectionPill.js";
 import { SproutMascot } from "./SproutMascot.js";
 
@@ -14,11 +20,12 @@ interface Tab {
   beta?: boolean;
 }
 
-/** SPEC §6: the same destinations/actions on every screen size. */
+/** SPEC §6: the same five destinations/actions on every screen size. */
 const TABS: readonly Tab[] = [
   { to: "/", label: "nav.home", icon: CuteHomeIcon },
   { to: "/flights", label: "nav.flights", icon: CuteFlightsIcon, beta: true },
   { to: "/new", label: "nav.new", icon: Plus },
+  { to: "/offers", label: "nav.offers", icon: CuteOffersIcon },
   { to: "/settings", label: "nav.settings", icon: CuteSettingsIcon },
 ];
 
@@ -31,7 +38,7 @@ function BottomBar() {
       data-bottom-nav=""
       className="glass-nav fixed inset-x-0 bottom-0 z-10 border-t border-sprout-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <ul className="mx-auto grid h-17 max-w-md grid-cols-4">
+      <ul className="mx-auto grid h-17 max-w-md grid-cols-5">
         {TABS.map((tab) => (
           <li key={tab.label} className="flex">
             <NavLink

@@ -36,8 +36,8 @@
     "GOOGLE_CLIENT_ID": "local-google-client-id",
     "LINE_LOGIN_CHANNEL_ID": "local-line-channel-id",
   },
-  // 16:30 UTC (00:30 Taipei): cleanup + ECB rates; 00:00 UTC (08:00 Taipei): daily flights.
-  "triggers": { "crons": ["30 16 * * *", "0 0 * * *"] },
+  // 16:30 UTC (00:30 Taipei): cleanup + ECB rates; 22:00 UTC (06:00 Taipei): offers; 00:00 UTC (08:00 Taipei): daily flights.
+  "triggers": { "crons": ["30 16 * * *", "0 22 * * *", "0 0 * * *"] },
   "observability": { "enabled": true },
   "env": {
     "staging": {

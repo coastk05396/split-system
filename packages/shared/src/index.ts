@@ -12,5 +12,6 @@ export * from "./auth.js";
 export * from "./groups.js";
 export * from "./stops.js";
 export * from "./flights.js";
+export * from "./offers.js";
 export * from "./payment-plan.js";
 export * from "./payment-plan-worker.js";

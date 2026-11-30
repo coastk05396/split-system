@@ -286,3 +286,27 @@ export const flightBaselines = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.origin, t.destination] })],
 );
+
+/** Daily store promotions from coupondm (ADR 0019). */
+export const offers = sqliteTable(
+  "offers",
+  {
+    postId: integer("post_id").primaryKey(),
+    brand: text("brand").notNull(),
+    category: text("category").notNull().default(""),
+    title: text("title").notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    isBogo: integer("is_bogo").notNull().default(0),
+    imageUrl: text("image_url").notNull().default(""),
+    runDate: text("run_date").notNull(),
+  },
+  (t) => [index("offers_dates_idx").on(t.startDate, t.endDate)],
+);
+
+/** Single row (id 1): the last Offers refresh run that completed at least one category. */
+export const offersRuns = sqliteTable("offers_runs", {
+  id: integer("id").primaryKey(),
+  runDate: text("run_date").notNull(),
+  completedAt: integer("completed_at").notNull(),
+});

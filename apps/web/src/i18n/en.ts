@@ -13,6 +13,7 @@ export const en: Record<MessageId, string> = {
   "nav.flights": "Flights",
   "nav.new": "Add",
   "nav.newExpense": "Add expense",
+  "nav.offers": "Offers",
   "nav.settings": "Settings",
 
   "landing.title": "Find the flight. Split the trip.",
@@ -444,6 +445,15 @@ export const en: Record<MessageId, string> = {
   "settleShare.viewSettle": "View settlement",
 
   "new.title": "Add",
+  "offers.title": "Offers",
+  "offers.updatedAt": "Updated {date} {time}",
+  "offers.endingSoon": "Ending soon · {date}",
+  "offers.endsToday": "Ends today",
+  "offers.empty": "No offers here today. Check back tomorrow at 6 AM!",
+  "offers.category.convenience": "Convenience stores",
+  "offers.category.hypermarket": "Hypermarkets",
+  "offers.category.supermarket": "Supermarkets",
+  "offers.category.cafe": "Cafés",
   "settings.title": "Settings",
   "settings.heading": "My settings",
   "settings.signOut": "Sign out",

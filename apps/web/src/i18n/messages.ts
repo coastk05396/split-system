@@ -17,6 +17,7 @@ const zhTW = {
   "nav.flights": "機票",
   "nav.new": "新增",
   "nav.newExpense": "新增一筆",
+  "nav.offers": "好康",
   "nav.settings": "設定",
 
   "landing.title": "搶低價機票，出遊好分帳。",
@@ -436,6 +437,15 @@ const zhTW = {
   "settleShare.viewSettle": "查看結算",
 
   "new.title": "新增一筆",
+  "offers.title": "好康",
+  "offers.updatedAt": "更新於 {date} {time}",
+  "offers.endingSoon": "快結束 · {date}",
+  "offers.endsToday": "今天結束",
+  "offers.empty": "今天還沒有這類好康，明天早上 06:00 再來看看！",
+  "offers.category.convenience": "便利商店",
+  "offers.category.hypermarket": "量販店",
+  "offers.category.supermarket": "超市",
+  "offers.category.cafe": "咖啡廳",
   "settings.title": "設定",
   "settings.heading": "我的設定",
   "settings.signOut": "登出",
