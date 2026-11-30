@@ -1,5 +1,5 @@
 import type { MergePreview, MergeUserPreview, Provider } from "@split/shared";
-import { ArrowUp } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiFailure, type ErrorCode } from "../api/errors.js";
@@ -249,7 +249,11 @@ export function MergePage() {
           mergingIds={mergingIds}
         />
         <div aria-hidden="true" className="flex items-center justify-center text-sprout-600">
-          <ArrowUp className="size-6" />
+          <span className="merge-flow">
+            <ChevronUp />
+            <ChevronUp />
+            <ChevronUp />
+          </span>
         </div>
         <UserSideCard
           side={preview.other}
