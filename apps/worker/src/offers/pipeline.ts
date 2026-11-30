@@ -1,5 +1,9 @@
-import type { OfferCategory } from "@split/shared";
-import { BOGO_COUPONDM_CATEGORY_ID, type CategoryFetchResult } from "./sources.js";
+import { type OfferCategory, sanitizeOfferImageUrl } from "@split/shared";
+import {
+  BOGO_COUPONDM_CATEGORY_ID,
+  type CategoryFetchResult,
+  TRACKED_OFFER_SOURCES,
+} from "./sources.js";
 
 export interface OfferRow {
   postId: number;
@@ -29,16 +33,27 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
   hellip: "…",
 };
 
+function decodeNumericEntity(rawDigits: string, radix: number): string {
+  const code = Number.parseInt(rawDigits, radix);
+  if (
+    !Number.isInteger(code) ||
+    code <= 0 ||
+    code > 0x10ffff ||
+    (code >= 0xd800 && code <= 0xdfff)
+  ) {
+    return "";
+  }
+  return String.fromCodePoint(code);
+}
+
 /** Unescapes HTML numeric and common named entities from WordPress `title.rendered`. */
 export function unescapeHtml(raw: string): string {
   return raw.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
     if (entity.startsWith("#x") || entity.startsWith("#X")) {
-      const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+      return decodeNumericEntity(entity.slice(2), 16);
     }
     if (entity.startsWith("#")) {
-      const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+      return decodeNumericEntity(entity.slice(1), 10);
     }
     return NAMED_HTML_ENTITIES[entity.toLowerCase()] ?? full;
   });
@@ -94,11 +109,7 @@ export function parseOfferDates(
     const endMonth = Number(range[5]);
     const endDay = Number(range[6]);
     const endYear =
-      range[4] !== undefined
-        ? Number(range[4])
-        : endMonth < startMonth || (endMonth === startMonth && endDay < startDay)
-          ? startYear + 1
-          : startYear;
+      range[4] !== undefined ? Number(range[4]) : endMonth < startMonth ? startYear + 1 : startYear;
     const startDate = toIsoDate(startYear, startMonth, startDay);
     const endDate = toIsoDate(endYear, endMonth, endDay);
     if (startDate === null || endDate === null || startDate > endDate) return null;
@@ -115,9 +126,8 @@ export function parseOfferDates(
   const endOnly = /【\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*止\s*】/.exec(unescapedTitle);
   if (endOnly !== null) {
     const endDate = toIsoDate(Number(endOnly[1]), Number(endOnly[2]), Number(endOnly[3]));
-    if (endDate === null) return null;
-    const startDate = postDate <= endDate ? postDate : endDate;
-    return { startDate, endDate, matchedBracket: endOnly[0] };
+    if (endDate === null || endDate < postDate) return null;
+    return { startDate: postDate, endDate, matchedBracket: endOnly[0] };
   }
 
   return null;
@@ -142,6 +152,9 @@ function stripBrandAliases(text: string, aliases: readonly string[]): string {
   return result;
 }
 
+const EMOJI_SEQUENCE_RE =
+  /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200D|\uFE0F)+/gu;
+
 /**
  * Cleans an Offer title by fixed rules (ADR 0019), never rewriting copy:
  * removes brand before `》`, emoji, the date `【…】`, trailing `促銷目錄 優惠內容`,
@@ -164,8 +177,8 @@ export function cleanOfferTitle(
   }
   title = title.replace(/【([^】]*)】/g, " $1 ");
 
-  // Remove pictographic emoji and variation/joiner codepoints without touching ASCII digits.
-  title = title.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+/gu, "");
+  // Remove whole emoji sequences (pictographs, skin tones, flags, ZWJ, VS16) without touching ASCII digits.
+  title = title.replace(EMOJI_SEQUENCE_RE, "");
 
   // Remove exclamation marks / tildes and normalize `》` / `｜` separators into spaces.
   title = title.replace(/[！!～》｜|]+/g, " ");
@@ -176,10 +189,10 @@ export function cleanOfferTitle(
   // Remove the Offer's own brand name and aliases from the remaining title.
   title = stripBrandAliases(title, brandAliases);
 
-  // Separate Chinese (Han) characters from Latin letters with a space.
+  // Separate Chinese (Han) characters from Unicode Latin letters with a space.
   title = title
-    .replace(/(\p{Script=Han})([A-Za-z])/gu, "$1 $2")
-    .replace(/([A-Za-z])(\p{Script=Han})/gu, "$1 $2");
+    .replace(/(\p{Script=Han})(\p{Script=Latin})/gu, "$1 $2")
+    .replace(/(\p{Script=Latin})(\p{Script=Han})/gu, "$1 $2");
 
   return title.replace(/\s+/g, " ").trim();
 }
@@ -194,10 +207,7 @@ export interface CollectedOffers {
 function extractOutsideBrand(unescapedTitle: string): string | null {
   const idx = unescapedTitle.indexOf("》");
   if (idx <= 0) return null;
-  const raw = unescapedTitle
-    .slice(0, idx)
-    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+/gu, "")
-    .trim();
+  const raw = unescapedTitle.slice(0, idx).replace(EMOJI_SEQUENCE_RE, "").trim();
   return raw === "" ? null : raw;
 }
 
@@ -215,47 +225,52 @@ export function collectOffers(
     succeededBrands.push(res.source.brandId);
 
     for (const post of res.posts) {
-      const unescaped = unescapeHtml(post.title.rendered);
-      if (isDailyRoundupTitle(unescaped)) continue;
+      try {
+        const unescaped = unescapeHtml(post.title.rendered);
+        if (isDailyRoundupTitle(unescaped)) continue;
 
-      const parsedDates = parseOfferDates(unescaped, post.date);
-      if (parsedDates === null) continue;
-      if (parsedDates.endDate < today) continue;
+        const parsedDates = parseOfferDates(unescaped, post.date);
+        if (parsedDates === null) continue;
+        if (parsedDates.endDate < today) continue;
 
-      const isBogo = post.categories.includes(BOGO_COUPONDM_CATEGORY_ID);
-      const existing = byPostId.get(post.id);
-      if (existing !== undefined) {
-        if (isBogo) existing.isBogo = 1;
+        const isBogo = post.categories.includes(BOGO_COUPONDM_CATEGORY_ID);
+        const existing = byPostId.get(post.id);
+        if (existing !== undefined) {
+          if (isBogo) existing.isBogo = 1;
+          continue;
+        }
+
+        const cleanedTitle = cleanOfferTitle(
+          unescaped,
+          parsedDates.matchedBracket,
+          res.source.aliases,
+        );
+        if (cleanedTitle === "") continue;
+
+        const imageUrl =
+          typeof post.jetpack_featured_media_url === "string"
+            ? sanitizeOfferImageUrl(post.jetpack_featured_media_url)
+            : "";
+
+        byPostId.set(post.id, {
+          postId: post.id,
+          brand: res.source.brandId,
+          category: res.source.category,
+          title: cleanedTitle,
+          startDate: parsedDates.startDate,
+          endDate: parsedDates.endDate,
+          isBogo: isBogo ? 1 : 0,
+          imageUrl,
+          runDate: today,
+        });
+      } catch {
         continue;
       }
-
-      const cleanedTitle = cleanOfferTitle(
-        unescaped,
-        parsedDates.matchedBracket,
-        res.source.aliases,
-      );
-      if (cleanedTitle === "") continue;
-
-      const imageUrl =
-        typeof post.jetpack_featured_media_url === "string"
-          ? post.jetpack_featured_media_url.trim()
-          : "";
-
-      byPostId.set(post.id, {
-        postId: post.id,
-        brand: res.source.brandId,
-        category: res.source.category,
-        title: cleanedTitle,
-        startDate: parsedDates.startDate,
-        endDate: parsedDates.endDate,
-        isBogo: isBogo ? 1 : 0,
-        imageUrl,
-        runDate: today,
-      });
     }
   }
 
-  // Second pass: 買一送一 marks BOGO on tracked posts and adds outside brands with category "".
+  // Second pass: 買一送一 marks BOGO on tracked posts (even if that brand's fetch missed/failed)
+  // and adds outside brands with category "".
   for (const res of results) {
     if (!res.ok || res.source !== null || res.coupondmCategoryId !== BOGO_COUPONDM_CATEGORY_ID) {
       continue;
@@ -263,41 +278,49 @@ export function collectOffers(
     bogoSucceeded = true;
 
     for (const post of res.posts) {
-      const existing = byPostId.get(post.id);
-      if (existing !== undefined) {
-        existing.isBogo = 1;
+      try {
+        const existing = byPostId.get(post.id);
+        if (existing !== undefined) {
+          existing.isBogo = 1;
+          continue;
+        }
+
+        const unescaped = unescapeHtml(post.title.rendered);
+        if (isDailyRoundupTitle(unescaped)) continue;
+
+        const parsedDates = parseOfferDates(unescaped, post.date);
+        if (parsedDates === null) continue;
+        if (parsedDates.endDate < today) continue;
+
+        const trackedSource = TRACKED_OFFER_SOURCES.find((src) =>
+          post.categories.includes(src.coupondmCategoryId),
+        );
+        const brandLabel = trackedSource !== undefined ? null : extractOutsideBrand(unescaped);
+        if (trackedSource === undefined && brandLabel === null) continue;
+
+        const aliases = trackedSource !== undefined ? trackedSource.aliases : [brandLabel ?? ""];
+        const cleanedTitle = cleanOfferTitle(unescaped, parsedDates.matchedBracket, aliases);
+        if (cleanedTitle === "") continue;
+
+        const imageUrl =
+          typeof post.jetpack_featured_media_url === "string"
+            ? sanitizeOfferImageUrl(post.jetpack_featured_media_url)
+            : "";
+
+        byPostId.set(post.id, {
+          postId: post.id,
+          brand: trackedSource !== undefined ? trackedSource.brandId : (brandLabel ?? ""),
+          category: trackedSource !== undefined ? trackedSource.category : "",
+          title: cleanedTitle,
+          startDate: parsedDates.startDate,
+          endDate: parsedDates.endDate,
+          isBogo: 1,
+          imageUrl,
+          runDate: today,
+        });
+      } catch {
         continue;
       }
-
-      const unescaped = unescapeHtml(post.title.rendered);
-      if (isDailyRoundupTitle(unescaped)) continue;
-
-      const parsedDates = parseOfferDates(unescaped, post.date);
-      if (parsedDates === null) continue;
-      if (parsedDates.endDate < today) continue;
-
-      const outsideBrand = extractOutsideBrand(unescaped);
-      if (outsideBrand === null) continue;
-
-      const cleanedTitle = cleanOfferTitle(unescaped, parsedDates.matchedBracket, [outsideBrand]);
-      if (cleanedTitle === "") continue;
-
-      const imageUrl =
-        typeof post.jetpack_featured_media_url === "string"
-          ? post.jetpack_featured_media_url.trim()
-          : "";
-
-      byPostId.set(post.id, {
-        postId: post.id,
-        brand: outsideBrand,
-        category: "",
-        title: cleanedTitle,
-        startDate: parsedDates.startDate,
-        endDate: parsedDates.endDate,
-        isBogo: 1,
-        imageUrl,
-        runDate: today,
-      });
     }
   }
 

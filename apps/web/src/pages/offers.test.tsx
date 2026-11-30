@@ -91,8 +91,8 @@ describe("public offers board (/offers)", () => {
     const heading = await screen.findByRole("heading", { level: 1, name: "Offers" });
     expect(heading).toBeInTheDocument();
     expect(screen.getByText("Updated 11/30 06:00")).toBeVisible();
-    const tile = screen.getByRole("button", { name: /7-Eleven/ });
-    expect(tile).toHaveTextContent("7-Eleven · Convenience stores");
+    const tile = await screen.findByRole("button", { name: /7-Eleven/ });
+    expect(tile).toHaveTextContent("7-Eleven · Convenience");
     expect(tile).toHaveTextContent("大杯美式咖啡第2杯半價");
     expect(tile).toHaveTextContent("Ending soon · 12/1");
 
@@ -135,7 +135,8 @@ describe("public offers board (/offers)", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "大杯拿鐵買一送一" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(dialog).toHaveClass("motion-reduce:animate-none");
+    expect(dialog).toHaveClass("motion-reduce:animate-none", "offer-dialog-static");
+    expect(screen.getByTestId("offer-dialog-scrim")).toHaveClass("offer-dialog-static");
     expect(within(dialog).getByText("7-ELEVEN · 便利商店")).toBeVisible();
     expect(within(dialog).getByText("快結束 · 12/2")).toBeVisible();
     expect(within(dialog).queryByRole("link")).toBeNull();
@@ -275,8 +276,25 @@ describe("public offers board (/offers)", () => {
     };
 
     const filterGroup = await screen.findByRole("group", { name: "Filter offers by category" });
-    const bogoBtn = within(filterGroup).getByRole("button", { name: /BOGO today/ });
+    const buttons = within(filterGroup).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      "BOGO2",
+      "All2",
+      "Convenience1",
+      "Hypermarket1",
+      "Supermarket0",
+      "Café0",
+    ]);
+    for (const btn of buttons) {
+      expect(btn.querySelector(".truncate")).toBeNull();
+    }
+    const bogoBtn = within(filterGroup).getByRole("button", { name: /BOGO/ });
     const allBtn = within(filterGroup).getByRole("button", { name: /All/ });
+
+    // Opaque white count text on #24845E and #C8312B for WCAG AA contrast
+    expect(allBtn.querySelector("span:last-child")).toHaveClass("text-white");
+    expect(allBtn.querySelector("span:last-child")).not.toHaveClass("text-white/90");
+    expect(bogoBtn.querySelector("span:last-child")).toHaveClass("text-white");
 
     // All excludes outside BOGO-only brands
     expect(allBtn).toHaveTextContent("2");
@@ -292,7 +310,7 @@ describe("public offers board (/offers)", () => {
       expect(within(imageWrapper).queryByText("BOGO")).toBeNull();
     }
 
-    // Switch to BOGO today -> red pressed ring, shows both tracked + outside BOGO
+    // Switch to BOGO -> red pressed ring, shows both tracked + outside BOGO
     await user.click(bogoBtn);
     expect(bogoBtn).toHaveAttribute("aria-pressed", "true");
     expect(bogoBtn).toHaveClass("bg-[#9B1C1C]");
@@ -304,5 +322,27 @@ describe("public offers board (/offers)", () => {
     expect(outsideTile.querySelector('[data-brand-chip="麥當勞"]')).not.toBeNull();
     expect(within(outsideTile).getByText("BOGO")).toBeVisible();
     expect(screen.queryByRole("button", { name: /會員護照特價/ })).toBeNull();
+  });
+
+  it("falls back to BrandChip when an Offer carries an untrusted imageUrl", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/offers" }).api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        offer("evil", {
+          title: "惡意網址測試",
+          imageUrl: "https://evil.example/coupondm.com/wp-content/uploads/a.jpg",
+        }),
+      ],
+    };
+
+    const tile = await screen.findByRole("button", { name: /惡意網址測試/ });
+    expect(tile.querySelector("img")).toBeNull();
+    expect(tile.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+
+    await user.click(tile);
+    const dialog = await screen.findByRole("dialog", { name: "惡意網址測試" });
+    expect(dialog.querySelector("img")).toBeNull();
   });
 });

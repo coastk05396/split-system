@@ -94,7 +94,7 @@ export function OffersPage() {
                 : active
                   ? "border-sprout-500 bg-sprout-500 text-white"
                   : "border-fl-hair bg-white text-fl-sub hover:border-sprout-500/50";
-            const countClass = key === "bogo" || active ? "text-white/90" : "text-ink-muted";
+            const countClass = key === "bogo" || active ? "text-white" : "text-ink-muted";
             return (
               <button
                 key={key}
@@ -103,7 +103,7 @@ export function OffersPage() {
                 onClick={() => {
                   setFilter((prev) => (prev === key ? "all" : key));
                 }}
-                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none md:px-3.5 md:text-[13px] ${pillClass}`}
+                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer flex-wrap items-center justify-center gap-x-1 gap-y-0.5 rounded-full border px-1.5 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none sm:px-2.5 sm:text-xs md:gap-1.5 md:px-3.5 md:text-[13px] ${pillClass}`}
               >
                 {key === "bogo" && (
                   <span
@@ -111,8 +111,8 @@ export function OffersPage() {
                     className="size-[9px] shrink-0 rounded-full bg-[#7CC56F]"
                   />
                 )}
-                <span className="truncate">{label}</span>
-                <span className={countClass}>{counts[key]}</span>
+                <span className="min-w-0 text-center leading-tight text-balance">{label}</span>
+                <span className={`shrink-0 ${countClass}`}>{counts[key]}</span>
               </button>
             );
           })}

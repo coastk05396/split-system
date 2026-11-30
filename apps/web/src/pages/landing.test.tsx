@@ -175,8 +175,8 @@ describe("public landing route", () => {
           id: "conv-new",
           brand: "7-eleven",
           category: "convenience",
-          title: "美式買一送一最新",
-          startDate: "2026-11-30",
+          title: "美式買一送一較早",
+          startDate: "2026-11-28",
           endDate: "2026-12-05",
           isBogo: true,
           imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
@@ -185,7 +185,7 @@ describe("public landing route", () => {
           id: "conv-old",
           brand: "familymart",
           category: "convenience",
-          title: "霜淇淋舊優惠",
+          title: "霜淇淋更舊",
           startDate: "2026-11-26",
           endDate: "2026-12-05",
           isBogo: false,
@@ -195,18 +195,18 @@ describe("public landing route", () => {
           id: "hyper-1",
           brand: "costco",
           category: "hypermarket",
-          title: "會員護照",
+          title: "會員護照中",
           startDate: "2026-11-29",
           endDate: "2026-12-10",
           isBogo: false,
-          imageUrl: "",
+          imageUrl: "https://evil.example/bad.jpg",
         },
         {
           id: "cafe-1",
           brand: "starbucks",
           category: "cafe",
-          title: "好友分享日",
-          startDate: "2026-11-29",
+          title: "好友分享日最新",
+          startDate: "2026-11-30",
           endDate: "2026-12-02",
           isBogo: false,
           imageUrl: "",
@@ -231,15 +231,19 @@ describe("public landing route", () => {
 
     const tiles = within(offersSection).getAllByRole("button");
     expect(tiles).toHaveLength(3);
-    expect(within(offersSection).getByRole("button", { name: /美式買一送一最新/ })).toBeVisible();
-    expect(within(offersSection).queryByRole("button", { name: /霜淇淋舊優惠/ })).toBeNull();
+    // Ordered newest start first: cafe (11-30) -> hypermarket (11-29) -> convenience (11-28)
+    expect(tiles[0]).toHaveTextContent("好友分享日最新");
+    expect(tiles[1]).toHaveTextContent("會員護照中");
+    expect(tiles[1]?.querySelector("img")).toBeNull();
+    expect(tiles[2]).toHaveTextContent("美式買一送一較早");
+    expect(within(offersSection).queryByRole("button", { name: /霜淇淋更舊/ })).toBeNull();
     expect(within(offersSection).queryByRole("button", { name: /大薯買一送一/ })).toBeNull();
 
     // Tap tile -> opens coupon dialog, close -> returns focus
     const firstTile = tiles[0];
     if (firstTile === undefined) throw new Error("Expected Offer sample tile");
     await user.click(firstTile);
-    const dialog = await screen.findByRole("dialog", { name: "美式買一送一最新" });
+    const dialog = await screen.findByRole("dialog", { name: "好友分享日最新" });
     await user.click(within(dialog).getByRole("button", { name: "關閉優惠券" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(firstTile).toHaveFocus();

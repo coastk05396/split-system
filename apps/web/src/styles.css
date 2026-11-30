@@ -399,6 +399,14 @@
   .dialog-sheet[data-state="closed"] {
     animation-name: overlay-exit;
   }
+  .dialog-overlay.offer-dialog-static[data-state="open"],
+  .dialog-overlay.offer-dialog-static[data-state="closed"],
+  .dialog-content.offer-dialog-static[data-state="open"],
+  .dialog-content.offer-dialog-static[data-state="closed"],
+  .dialog-sheet.offer-dialog-static[data-state="open"],
+  .dialog-sheet.offer-dialog-static[data-state="closed"] {
+    animation: none;
+  }
 }
 
 /* A balance bar grows out of the centre line: green to the right, red to the left. A clip keeps

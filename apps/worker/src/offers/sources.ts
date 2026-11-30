@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const COUPONDM_POSTS_URL = "https://coupondm.com/wp-json/wp/v2/posts";
 export const BOGO_COUPONDM_CATEGORY_ID = 680788733;
-const POSTS_PER_CATEGORY = 30;
+const POSTS_PER_CATEGORY = 100;
 const FETCH_TIMEOUT_MS = 15_000;
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";

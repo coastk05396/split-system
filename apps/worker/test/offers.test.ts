@@ -45,10 +45,20 @@ function stubCoupondm(
   return calls;
 }
 
-async function readOffers(): Promise<OffersResponse> {
+async function readOffersWithHeaders(): Promise<{
+  body: OffersResponse;
+  cacheControl: string | null;
+}> {
   const res = await setupApp().request("https://split.test/api/v1/offers", {}, env);
   expect(res.status).toBe(200);
-  return res.json<OffersResponse>();
+  return {
+    body: await res.json<OffersResponse>(),
+    cacheControl: res.headers.get("Cache-Control"),
+  };
+}
+
+async function readOffers(): Promise<OffersResponse> {
+  return (await readOffersWithHeaders()).body;
 }
 
 describe("coupondm Offers cron through the public route", () => {
@@ -157,9 +167,11 @@ describe("coupondm Offers cron through the public route", () => {
 
     expect(calls).toHaveLength(18);
     expect(new Set(calls.map((c) => c.categoryId)).size).toBe(18);
+    expect(calls[0]?.url.searchParams.get("per_page")).toBe("100");
     expect(calls[0]?.userAgent).toBeTruthy();
 
-    const body = await readOffers();
+    const { body, cacheControl } = await readOffersWithHeaders();
+    expect(cacheControl).toBe("public, max-age=300");
     expect(body.date).toBe("2026-11-30");
     expect(body.updatedAt).toBe(new Date(clock.now).toISOString());
     expect(body.items).toEqual([
@@ -243,7 +255,7 @@ describe("coupondm Offers cron through the public route", () => {
     await runScheduled(OFFERS_CRON, env, clock.now);
     expect((await readOffers()).items.map((i) => i.id)).toEqual(["402", "401"]);
 
-    // Next run: 7-Eleven updates to 403, FamilyMart fails with 500 -> 402 stays!
+    // Next run: 7-Eleven updates to 403 (omitting unexpired 401), FamilyMart fails 500 -> both 401 & 402 stay!
     clock.now += 3_600_000;
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     stubCoupondm((categoryId) => {
@@ -264,7 +276,7 @@ describe("coupondm Offers cron through the public route", () => {
     expect(errSpy).toHaveBeenCalledTimes(1);
 
     const after = await readOffers();
-    expect(after.items.map((i) => i.id)).toEqual(["403", "402"]);
+    expect(after.items.map((i) => i.id)).toEqual(["403", "402", "401"]);
   });
 
   it("drops Offers that ended before today in Asia/Taipei on subsequent runs", async () => {
@@ -289,12 +301,18 @@ describe("coupondm Offers cron through the public route", () => {
     expect(body.items).toEqual([]);
   });
 
-  it("logs failures without secrets or URLs and keeps previous Offers on failed runs", async () => {
+  it("logs failures without secrets or URLs, prunes expired Offers even when all fail, and keeps valid Offers + updatedAt", async () => {
     stubCoupondm(() => [
       {
         id: 301,
         date: "2026-11-29T09:00:00",
         title: { rendered: "7-ELEVEN》咖啡優惠【2026/12/5 止】" },
+        categories: [680787152],
+      },
+      {
+        id: 302,
+        date: "2026-11-28T09:00:00",
+        title: { rendered: "7-ELEVEN》昨日到期【2026/11/30 止】" },
         categories: [680787152],
       },
     ]);
@@ -303,7 +321,7 @@ describe("coupondm Offers cron through the public route", () => {
 
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    // Non-200 response
+    // Non-200 response next day (2026-12-01 Taipei)
     clock.now += 86_400_000;
     stubCoupondm(() => new Response("blocked", { status: 403 }));
     await runScheduled(OFFERS_CRON, env, clock.now);
@@ -408,5 +426,93 @@ describe("coupondm Offers cron through the public route", () => {
     expect(errSpy).toHaveBeenCalledTimes(1);
     const afterFailure = await readOffers();
     expect(afterFailure.items.map((item) => item.id)).toEqual(["502", "501"]);
+  });
+
+  it("handles hostile image URLs, out-of-range HTML entities, full emoji/Unicode Latin, inverted dates, and failed-brand BOGO overlap", async () => {
+    // Seed an existing 7-Eleven row with its tracked brand and category.
+    stubCoupondm((categoryId) =>
+      categoryId === 680787152
+        ? [
+            {
+              id: 601,
+              date: "2026-11-29T08:00:00",
+              title: { rendered: "7-ELEVEN》舊咖啡活動【2026/12/5 止】" },
+              categories: [680787152],
+            },
+          ]
+        : [],
+    );
+    await runScheduled(OFFERS_CRON, env, clock.now);
+
+    // Next run: 7-Eleven fails 500 while 買一送一 returns existing 601 AND a new FamilyMart post 602.
+    clock.now += 3_600_000;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    stubCoupondm((categoryId) => {
+      if (categoryId === 680787152) return new Response("fail", { status: 500 });
+      if (categoryId === 680788733) {
+        return [
+          {
+            id: 601,
+            date: "2026-11-29T08:00:00",
+            title: { rendered: "7-ELEVEN》被買一送一帶到【2026/12/5 止】" },
+            categories: [680787152, 680788733],
+          },
+          {
+            id: 602,
+            date: "2026-11-30T09:00:00",
+            title: {
+              rendered: "全家》買café👍🏽🇹🇼👨‍👩‍👧‍👦優惠&#9999999;&#55296;&#x110000;【2026/12/4 止】",
+            },
+            categories: [680787160, 680788733],
+            jetpack_featured_media_url:
+              "https://evil.example/coupondm.com/wp-content/uploads/x.jpg",
+          },
+          {
+            id: 603,
+            date: "2026-11-30T09:00:00",
+            title: { rendered: "星巴克》結束早於發文日【2026/11/28 止】" },
+            categories: [680787298, 680788733],
+          },
+          {
+            id: 604,
+            date: "2026-11-30T09:00:00",
+            title: { rendered: "星巴克》同月倒置區間【2026/11/30-11/20】" },
+            categories: [680787298, 680788733],
+          },
+          {
+            id: 605,
+            date: "2026-11-30T09:00:00",
+            title: { rendered: "星巴克》跨年倒置區間【2026/12/10-2026/12/01】" },
+            categories: [680787298, 680788733],
+          },
+        ];
+      }
+      return [];
+    });
+
+    await runScheduled(OFFERS_CRON, env, clock.now);
+    const after = await readOffers();
+    expect(after.items).toEqual([
+      {
+        id: "602",
+        brand: "familymart",
+        category: "convenience",
+        title: "買 café 優惠",
+        startDate: "2026-11-30",
+        endDate: "2026-12-04",
+        isBogo: true,
+        imageUrl: "",
+      },
+      {
+        id: "601",
+        brand: "7-eleven",
+        category: "convenience",
+        title: "舊咖啡活動",
+        startDate: "2026-11-29",
+        endDate: "2026-12-05",
+        isBogo: true,
+        imageUrl: "",
+      },
+    ]);
   });
 });

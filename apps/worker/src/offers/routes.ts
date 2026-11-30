@@ -8,6 +8,7 @@ import { listOffers } from "./daily.js";
 export function offerRoutes(deps: AppDeps) {
   return new Hono<AppEnv>().get("/offers", async (c) => {
     const data = await listOffers(createDb(c.env.DB), deps.now());
+    c.header("Cache-Control", "public, max-age=300");
     return c.json(data, 200);
   });
 }

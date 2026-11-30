@@ -576,5 +576,29 @@ describe("home", () => {
       await Promise.resolve();
       expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
     });
+
+    it("falls back to BrandChip when Today's Offer carries an untrusted imageUrl", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bad-url",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "非合法圖床",
+            startDate: "2026-11-30",
+            endDate: "2026-12-05",
+            isBogo: false,
+            imageUrl: "http://coupondm.com/wp-content/uploads/2026/11/a.jpg",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      expect(cardSection.querySelector("img")).toBeNull();
+      expect(cardSection.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+    });
   });
 });

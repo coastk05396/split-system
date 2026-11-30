@@ -143,7 +143,7 @@ export function OfferCouponDialog({
       <Dialog.Portal>
         <Dialog.Overlay
           data-testid="offer-dialog-scrim"
-          className="dialog-overlay fixed inset-0 z-40 bg-[#0F1F17]/52 motion-reduce:animate-none"
+          className="dialog-overlay offer-dialog-static fixed inset-0 z-40 bg-[#0F1F17]/52 motion-reduce:animate-none"
         />
         <Dialog.Content
           aria-modal="true"
@@ -154,7 +154,7 @@ export function OfferCouponDialog({
               returnFocusTo.focus();
             }
           }}
-          className="dialog-content dialog-sheet fixed inset-0 z-50 flex flex-col bg-sprout-50 text-fl-ink outline-none motion-reduce:animate-none md:inset-auto md:top-1/2 md:left-1/2 md:max-h-[90dvh] md:w-[calc(100%-2rem)] md:max-w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:border md:border-fl-hair md:shadow-2xl"
+          className="dialog-content dialog-sheet offer-dialog-static fixed inset-0 z-50 flex flex-col bg-sprout-50 text-fl-ink outline-none motion-reduce:animate-none md:inset-auto md:top-1/2 md:left-1/2 md:max-h-[90dvh] md:w-[calc(100%-2rem)] md:max-w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:border md:border-fl-hair md:shadow-2xl"
         >
           {offer !== null && <OfferCouponBody key={offer.id} offer={offer} today={today} />}
         </Dialog.Content>

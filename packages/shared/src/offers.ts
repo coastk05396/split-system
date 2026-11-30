@@ -93,17 +93,47 @@ export function formatOfferMonthDay(iso: string): string {
   return `${String(Number(match[1]))}/${String(Number(match[2]))}`;
 }
 
-/** Appends `?w=<px>&ssl=1` to a coupondm/Jetpack CDN image URL; returns `""` when empty. */
-export function resizedOfferImageUrl(rawUrl: string, width: number): string {
-  if (rawUrl === "") return "";
+const COUPONDM_CDN_HOSTS = new Set(["i0.wp.com", "i1.wp.com", "i2.wp.com", "i3.wp.com"]);
+
+/**
+ * Allows only HTTPS coupondm upload URLs (direct `coupondm.com/wp-content/uploads/...` or Jetpack
+ * `i0..i3.wp.com/coupondm.com/wp-content/uploads/...`); returns `""` for everything else.
+ */
+export function sanitizeOfferImageUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed === "") return "";
   try {
-    const url = new URL(rawUrl);
-    url.searchParams.set("w", String(width));
-    url.searchParams.set("ssl", "1");
-    return url.toString();
+    const url = new URL(trimmed);
+    if (
+      url.protocol !== "https:" ||
+      url.username !== "" ||
+      url.password !== "" ||
+      url.port !== ""
+    ) {
+      return "";
+    }
+    const host = url.hostname.toLowerCase();
+    if (
+      (COUPONDM_CDN_HOSTS.has(host) &&
+        url.pathname.startsWith("/coupondm.com/wp-content/uploads/")) ||
+      (host === "coupondm.com" && url.pathname.startsWith("/wp-content/uploads/"))
+    ) {
+      return url.toString();
+    }
+    return "";
   } catch {
     return "";
   }
+}
+
+/** Validates and appends `?w=<px>&ssl=1` to a coupondm/Jetpack CDN image URL; returns `""` when invalid or empty. */
+export function resizedOfferImageUrl(rawUrl: string, width: number): string {
+  const safe = sanitizeOfferImageUrl(rawUrl);
+  if (safe === "") return "";
+  const url = new URL(safe);
+  url.searchParams.set("w", String(width));
+  url.searchParams.set("ssl", "1");
+  return url.toString();
 }
 
 function isOfferCategoryOrEmpty(value: unknown): value is OfferCategory | "" {
@@ -144,7 +174,7 @@ export function parseOffersResponse(raw: unknown): OffersResponse | null {
       startDate: item.startDate,
       endDate: item.endDate,
       isBogo: item.isBogo,
-      imageUrl: item.imageUrl,
+      imageUrl: sanitizeOfferImageUrl(item.imageUrl),
     });
   }
   return { date: obj.date, updatedAt: obj.updatedAt, items };
@@ -157,12 +187,17 @@ export function selectTodaysOffer(items: readonly OfferItem[], today: string): O
   return endingSoon ?? tracked[0] ?? null;
 }
 
-/** Picks the newest valid Offer per Offer Category (up to 4) for the landing page preview. */
+/** Picks the newest valid Offer per Offer Category (up to 4), ordered newest start first. */
 export function selectCategoryOfferSamples(items: readonly OfferItem[]): OfferItem[] {
+  const sorted = items
+    .filter((item): item is OfferItem & { category: OfferCategory } => item.category !== "")
+    .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const seen = new Set<OfferCategory>();
   const samples: OfferItem[] = [];
-  for (const category of OFFER_CATEGORIES) {
-    const match = items.find((item) => item.category === category);
-    if (match !== undefined) samples.push(match);
+  for (const item of sorted) {
+    if (seen.has(item.category)) continue;
+    seen.add(item.category);
+    samples.push(item);
   }
   return samples;
 }

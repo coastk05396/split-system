@@ -8,7 +8,7 @@ import { and, desc, gte, lte, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { offers, offersRuns } from "../db/schema.js";
 import { collectOffers } from "./pipeline.js";
-import { coupondmOfferSource, type OfferSource } from "./sources.js";
+import { coupondmOfferSource, type OfferSource, TRACKED_OFFER_SOURCES } from "./sources.js";
 
 export { coupondmOfferSource, type OfferSource };
 
@@ -16,9 +16,10 @@ export { coupondmOfferSource, type OfferSource };
 const D1_INSERT_CHUNK_SIZE = 10;
 
 /**
- * Fetches coupondm categories, drops expired/roundup/undated posts, and updates succeeded
- * categories in D1 while keeping previous Offers for any category whose fetch failed.
- * When every category fails, nothing is written and previous Offers stay intact.
+ * Fetches coupondm categories, drops expired/roundup/undated posts, and upserts succeeded Offers
+ * in D1 while never deleting unexpired Offers absent from this fetch.
+ * Even when every category fails, expired Offers are still pruned while keeping valid Offers and
+ * the last successful update timestamp intact.
  */
 export async function refreshOffers(
   db: Db,
@@ -30,15 +31,16 @@ export async function refreshOffers(
   const collected = collectOffers(categoryResults, today);
 
   if (collected.succeededBrands.length === 0 && !collected.bogoSucceeded) {
+    await db.delete(offers).where(lt(offers.endDate, today));
     return [];
   }
 
-  const keepIdsJson = JSON.stringify(collected.offers.map((o) => o.postId));
-  const succeededBrandsJson = JSON.stringify(collected.succeededBrands);
-  const notInKeep =
-    collected.offers.length > 0
-      ? sql`${offers.postId} NOT IN (SELECT value FROM json_each(${keepIdsJson}))`
-      : undefined;
+  const succeededSet = new Set(collected.succeededBrands);
+  const failedBrands = TRACKED_OFFER_SOURCES.map((s) => s.brandId).filter(
+    (brandId) => !succeededSet.has(brandId),
+  );
+  const failedBrandsJson = JSON.stringify(failedBrands);
+
   const insertStmts = [];
   for (let i = 0; i < collected.offers.length; i += D1_INSERT_CHUNK_SIZE) {
     const chunk = collected.offers.slice(i, i + D1_INSERT_CHUNK_SIZE);
@@ -49,9 +51,9 @@ export async function refreshOffers(
         .onConflictDoUpdate({
           target: offers.postId,
           set: {
-            brand: sql`excluded.brand`,
-            category: sql`excluded.category`,
-            title: sql`excluded.title`,
+            brand: sql`CASE WHEN ${offers.category} != '' AND ${offers.brand} IN (SELECT value FROM json_each(${failedBrandsJson})) THEN ${offers.brand} ELSE excluded.brand END`,
+            category: sql`CASE WHEN ${offers.category} != '' AND ${offers.brand} IN (SELECT value FROM json_each(${failedBrandsJson})) THEN ${offers.category} ELSE excluded.category END`,
+            title: sql`CASE WHEN ${offers.category} != '' AND ${offers.brand} IN (SELECT value FROM json_each(${failedBrandsJson})) THEN ${offers.title} ELSE excluded.title END`,
             startDate: sql`excluded.start_date`,
             endDate: sql`excluded.end_date`,
             isBogo: sql`excluded.is_bogo`,
@@ -64,21 +66,6 @@ export async function refreshOffers(
 
   await db.batch([
     db.delete(offers).where(lt(offers.endDate, today)),
-    ...(collected.succeededBrands.length > 0
-      ? [
-          db
-            .delete(offers)
-            .where(
-              and(
-                sql`${offers.brand} IN (SELECT value FROM json_each(${succeededBrandsJson}))`,
-                notInKeep,
-              ),
-            ),
-        ]
-      : []),
-    ...(collected.bogoSucceeded
-      ? [db.delete(offers).where(and(sql`${offers.category} = ''`, notInKeep))]
-      : []),
     db
       .insert(offersRuns)
       .values({ id: 1, runDate: today, completedAt: now })
