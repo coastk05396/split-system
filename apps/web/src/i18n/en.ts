@@ -450,6 +450,7 @@ export const en: Record<MessageId, string> = {
   "offers.endingSoon": "Ending soon · {date}",
   "offers.endsToday": "Ends today",
   "offers.empty": "No offers here today. Check back tomorrow at 6 AM!",
+  "offers.closeDialog": "Close coupon",
   "offers.category.convenience": "Convenience stores",
   "offers.category.hypermarket": "Hypermarkets",
   "offers.category.supermarket": "Supermarkets",

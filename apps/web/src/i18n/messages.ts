@@ -442,6 +442,7 @@ const zhTW = {
   "offers.endingSoon": "快結束 · {date}",
   "offers.endsToday": "今天結束",
   "offers.empty": "今天還沒有這類好康，明天早上 06:00 再來看看！",
+  "offers.closeDialog": "關閉優惠券",
   "offers.category.convenience": "便利商店",
   "offers.category.hypermarket": "量販店",
   "offers.category.supermarket": "超市",

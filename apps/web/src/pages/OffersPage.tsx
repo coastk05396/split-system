@@ -1,7 +1,9 @@
-import { taipeiTodayDate } from "@split/shared";
+import { type OfferItem, taipeiTodayDate } from "@split/shared";
+import { useRef, useState } from "react";
 import { Loading } from "../groups/ui.js";
 import { t } from "../i18n/messages.js";
 import { useOffers } from "../offers/api.js";
+import { OfferCouponDialog } from "../offers/OfferCouponDialog.js";
 import { OfferTile } from "../offers/OfferTile.js";
 
 function formatUpdatedAt(iso: string): { date: string; time: string } {
@@ -26,6 +28,8 @@ function formatUpdatedAt(iso: string): { date: string; time: string } {
 /** Public + authed store Offers board (`/offers`). */
 export function OffersPage() {
   const query = useOffers();
+  const [selectedOffer, setSelectedOffer] = useState<OfferItem | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   if (query.isPending) return <Loading />;
 
@@ -55,12 +59,28 @@ export function OffersPage() {
           {visibleOffers.map((offer) => (
             <li key={offer.id} className="min-w-0 flex">
               <div className="flex w-full min-w-0 flex-col [&>button]:flex-1">
-                <OfferTile offer={offer} today={today} />
+                <OfferTile
+                  offer={offer}
+                  today={today}
+                  onOpen={(opened, trigger) => {
+                    triggerRef.current = trigger;
+                    setSelectedOffer(opened);
+                  }}
+                />
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <OfferCouponDialog
+        offer={selectedOffer}
+        today={today}
+        returnFocusTo={triggerRef.current}
+        onClose={() => {
+          setSelectedOffer(null);
+        }}
+      />
     </div>
   );
 }
