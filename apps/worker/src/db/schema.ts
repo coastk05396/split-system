@@ -247,26 +247,6 @@ export const groupMemberships = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.groupId] })],
 );
 
-/** Personal Spending read model (decision 16). */
-export const personalSpending = sqliteTable(
-  "personal_spending",
-  {
-    groupId: text("group_id").notNull(),
-    expenseId: text("expense_id").notNull(),
-    userId: text("user_id").notNull(),
-    description: text("description").notNull(),
-    expenseDate: text("expense_date").notNull(),
-    category: text("category").notNull(),
-    currency: text("currency", { enum: CURRENCY_CODES }).notNull(),
-    amount: integer("amount").notNull(),
-    rev: integer("rev").notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.groupId, t.expenseId, t.userId] }),
-    index("personal_spending_user_date_idx").on(t.userId, t.expenseDate),
-  ],
-);
-
 /** Daily round-trip flight fares departing Taiwan. */
 export const dailyFlights = sqliteTable(
   "daily_flights",

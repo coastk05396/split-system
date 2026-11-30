@@ -12,7 +12,7 @@ describe("app shell", () => {
     expect(screen.getAllByRole("link", { name: /登入/ })[0]).toHaveAttribute("href", "/sign-in");
   });
 
-  it("takes a returning User straight into the app with the five tabs", async () => {
+  it("takes a returning User straight into the app with the tabs", async () => {
     renderApp({ cookieUser: makeUser("小宇") });
 
     expect(await screen.findByRole("heading", { name: /小宇/ })).toBeVisible();
@@ -21,12 +21,18 @@ describe("app shell", () => {
       "首頁",
       "BETA機票",
       "新增",
-      "統計",
       "設定",
     ]);
     expect(tabs.getByRole("link", { name: "機票" })).toHaveAttribute("href", "/flights");
     const sidebar = within(screen.getByRole("navigation", { name: "側邊導覽" }));
     expect(sidebar.getByRole("link", { name: "機票" })).toHaveAttribute("href", "/flights");
+  });
+
+  it("redirects /stats to Home", async () => {
+    const { router } = renderApp({ path: "/stats", cookieUser: makeUser("小宇") });
+
+    expect(await screen.findByRole("heading", { name: /小宇/ })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
   });
 
   it("sends a signed-out deep link to sign-in and back after Google sign-in", async () => {

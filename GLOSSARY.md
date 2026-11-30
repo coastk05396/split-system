@@ -5,7 +5,7 @@ A group expense-splitting app for everyday gatherings and trips, used mainly thr
 ## Language
 
 **小芽**:
-The product name ("小芽" in zh-TW, "Sprout" in English) and its sprout mascot, who speaks in a friendly voice in notifications and empty states across both daily cheap flights and group expense splitting.
+The product name ("小芽" in zh-TW, "Sprout" in English) and its sprout mascot, who speaks in a friendly voice in notifications and empty states across daily cheap flights, store Offers and group expense splitting.
 _Avoid_: 小芽分帳, Sprout Split, 一起分, Bot (when meaning the mascot)
 
 **Group**:
@@ -64,6 +64,30 @@ _Avoid_: Market price, normal price, reference price, median
 How far a fare sits below its Baseline's typical low price, `Math.round((typicalLowTwd - priceTwd) / typicalLowTwd * 100)`, never below 0. A fare inside or above the typical range has no discount. Domain tier is `steal` (discount >= 30%, a solid green pill with a green flame), `below_market` (15-29%, plain green text) or `normal` (under 15%, nothing shown). Shown to users as `省 X%` / `Save X%`. A fare with no Baseline shows no Deal Signal at all (never a guessed one). Every fare is admitted to the board whatever its Deal Signal; the discount only decorates it. The board carries no footnote explaining it.
 _Avoid_: Strong Buy, Price Score, Price drop / 降幅 (it is not a change versus an earlier price), Good Deal (there is no deal-only admission gate)
 
+**Offers**:
+The board (`好康` / `Offers`) of store promotions currently running in Taiwan, open to everyone whether signed in or not. It replaces the former personal spending statistics page; there are no favourites, reminders or user submissions. Only Offers still valid today are shown, newest start first; one ending within 3 days carries an Ending Soon label. It refreshes every morning at 06:00 Taipei and shows its last update date.
+_Avoid_: Coupons / 優惠券 (most entries carry no code or barcode), Deals (clashes with Deal Signal), Stats / 統計
+
+**Offer**:
+One store promotion on the Offers board: a brand, a title, a validity period and its coupon image (the coupon itself, barcode included, or the promotion's poster). Opening an Offer shows its image full screen so it can be shown at the counter; an Offer never links out of 小芽. Titles stay in the source's Chinese in every Language; brand names follow the Language.
+_Avoid_: Coupon, deal, promo post
+
+**Today's Offer**:
+The one Offer (`今日好康` / `Today's offer`) shown on the signed-in Home below the Group list: an Ending Soon Offer if there is one, otherwise the newest. It leads to the Offers board. The landing page instead shows the newest Offer from each Offer Category.
+_Avoid_: Offer peek, featured deal, banner
+
+**Ending Soon**:
+The label (`快結束` / `Ending soon`) on an Offer whose validity ends within 3 days, today included. It takes the place of the Offer's date range and carries the end date (`快結束 · 12/1`); on the last day it reads `今天結束` / `Ends today`.
+_Avoid_: Expiring, last chance, countdown
+
+**Offer Category**:
+One of the Offers filter groups: `便利商店` (7-Eleven, FamilyMart, Hi-Life, OK mart), `量販店` (萬家福, Costco, a.mart, 大全聯), `超市` (PX Mart, 樂家康), `咖啡廳` (Starbucks, 85°C, Louisa, cama, Mr. Brown, Dante, IKARI). Exactly one can be chosen, or none for all; each shows its Offer count. There is no brand filter and no vegetarian group. A hypermarket or supermarket flyer (Costco included) is one Offer per campaign.
+_Avoid_: Store type, brand tab, Carrefour / 家樂福 (now 萬家福), RT-Mart / 大潤發 (now 大全聯)
+
+**Today's BOGO**:
+The red `今天買一送一` / `BOGO today` filter, first in the Offers filter row: every buy-one-get-one Offer valid today, from any brand, including restaurants, tea shops and delivery apps outside the Offer Categories. Those outside Offers appear only here, never under `全部`.
+_Avoid_: BOGO zone, 買一送一專區, 1+1 deals
+
 **User**:
 One real person, who may sign in through more than one Identity.
 _Avoid_: Account, member (when meaning the person outside a Group)
@@ -115,10 +139,6 @@ _Avoid_: Split type, division mode, percentage split
 **Share**:
 A whole-number weight (1 to 99) that sets one Member's portion of an Expense under the shares Split method.
 _Avoid_: Portion, point
-
-**Personal spending**:
-The sum of a User's own Expense allocations in Groups they currently belong to; it excludes amounts paid on behalf of other Members and Settlement payments.
-_Avoid_: Amount paid, total Group spending
 
 **Expense currency**:
 The currency an Expense was actually paid in, chosen per Expense.

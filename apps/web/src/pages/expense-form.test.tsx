@@ -1,5 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { QueryObserver } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
@@ -36,37 +35,6 @@ function openForm(seed: Partial<SeedGroup> = {}) {
 const submit = () => screen.getByRole("button", { name: "新增支出" });
 
 describe("add Expense form", () => {
-  it("refreshes Stats after saving an expense once its projection becomes available", async () => {
-    const user = userEvent.setup();
-    const { queryClient, api, id } = openForm();
-    await user.type(await screen.findByLabelText("名稱"), "Stats dinner");
-    await user.type(screen.getByLabelText("金額"), "200");
-    let projected = false;
-    const key = ["stats", "spending", me.id];
-    const observer = new QueryObserver(queryClient, {
-      queryKey: key,
-      queryFn: () => Promise.resolve(projected ? 200 : 100),
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await observer.refetch();
-      vi.useFakeTimers();
-      act(() => {
-        fireEvent.click(submit());
-      });
-      await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(api.groups.expenses.list(id())).toHaveLength(1);
-      await act(() => vi.advanceTimersByTimeAsync(2000));
-      expect(queryClient.getQueryData(key)).toBe(100);
-      projected = true;
-      await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(queryClient.getQueryData(key)).toBe(200);
-    } finally {
-      unsubscribe();
-      vi.useRealTimers();
-    }
-  });
-
   it("keeps metadata folded and lets amount shortcuts add to an expression", async () => {
     const user = userEvent.setup();
     openForm();

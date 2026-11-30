@@ -1,5 +1,4 @@
 import {
-  type CurrencyCode,
   type DailyFlightsResponse,
   getDefaultDailyFlights,
   type Me,
@@ -47,16 +46,6 @@ export interface FakeApi {
   dailyFlights: DailyFlightsResponse;
   /** Reference rates by "BASE-QUOTE" (scaled by 1,000,000); a missing pair answers 503 RATE_UNAVAILABLE. */
   rates: Map<string, { rateScaled: number; rateDate?: string; stale?: boolean }>;
-  spendingStats: { month: string; category: string; currency: CurrencyCode; amount: number }[];
-  spendingDetails: {
-    id: string;
-    groupId: string;
-    groupName: string;
-    description: string;
-    date: string;
-    currency: CurrencyCode;
-    amount: number;
-  }[];
 }
 
 export function makeUser(displayName: string, provider: "google" | "line" = "google"): Me {
@@ -148,8 +137,6 @@ export function createFakeApi(): FakeApi {
     failMergeGroups: new Set(),
     lineOwners: new Map(),
     requests,
-    spendingStats: [],
-    spendingDetails: [],
     dailyFlights: {
       date: "2026-11-16",
       updatedAt: "2026-11-16T01:00:00.000Z",
@@ -251,12 +238,6 @@ export function createFakeApi(): FakeApi {
     switch (`${method} ${url.pathname}`) {
       case "GET /api/v1/flights/daily":
         return json(api.dailyFlights);
-      case "GET /api/v1/stats/spending":
-        return authed === undefined ? error("UNAUTHORIZED", 401) : json(api.spendingStats);
-      case "GET /api/v1/stats/expenses":
-        return authed === undefined
-          ? error("UNAUTHORIZED", 401)
-          : json({ items: api.spendingDetails, nextCursor: null });
       case "POST /api/v1/auth/refresh":
         return cookieUser === null ? error("UNAUTHORIZED", 401) : issue(cookieUser);
       case "POST /api/v1/auth/google":

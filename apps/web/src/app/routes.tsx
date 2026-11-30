@@ -220,7 +220,7 @@ export const routes: RouteObject[] = [
       },
       { path: "join/:token", lazy: page(() => import("../pages/JoinPage.js"), "JoinPage") },
       { path: "new", lazy: page(() => import("../pages/NewEntryPage.js"), "NewEntryPage") },
-      { path: "stats", lazy: page(() => import("../pages/StatsPage.js"), "StatsPage") },
+      { path: "stats", loader: () => redirect("/") },
       { path: "settings", lazy: page(() => import("../pages/SettingsPage.js"), "SettingsPage") },
     ],
   },

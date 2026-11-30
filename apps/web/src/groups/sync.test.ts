@@ -1,16 +1,9 @@
 import { QueryClient, type QueryKey, QueryObserver } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { renderApp } from "../../test/render-app.js";
 import { makeUser } from "../../test/fake-api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cancelStatsInvalidation,
-  getQueryRev,
-  handleGroupSignal,
-  refreshGroup,
-  readWithRev,
-  setQueryRev,
-} from "./data.js";
+import { getQueryRev, handleGroupSignal, refreshGroup, readWithRev, setQueryRev } from "./data.js";
 import { computeBackoffWait, GroupLiveSync } from "./sync.js";
 
 class FakeWebSocket {
@@ -101,7 +94,6 @@ describe("Web live sync: connection, heartbeat, reconnect and rev rule", () => {
   });
 
   afterEach(() => {
-    cancelStatsInvalidation(client);
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -126,139 +118,6 @@ describe("Web live sync: connection, heartbeat, reconnect and rev rule", () => {
     expect(getQuery(client, otherGroup).state.isInvalidated).toBe(false);
     expect(getQueryRev(client, otherGroup)).toBe(40);
   });
-
-  it("refreshes active Stats after a mutation once the projection catches up", async () => {
-    let projected = false;
-    const fetched: number[] = [];
-    const key = ["stats", "spending", "user-1", "2026-06", "2026-11"];
-    const observer = new QueryObserver(client, {
-      queryKey: key,
-      queryFn: () => {
-        const amount = projected ? 200 : 100;
-        fetched.push(amount);
-        return Promise.resolve(amount);
-      },
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await observer.refetch();
-      await refreshGroup(client, "g-1");
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(client.getQueryData(key)).toBe(100);
-      projected = true;
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(client.getQueryData(key)).toBe(200);
-      expect(fetched).toEqual([100, 100, 200]);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it("refreshes active Stats details after a live signal once the projection catches up", async () => {
-    let projected = false;
-    const fetched: number[] = [];
-    const key = ["stats", "expenses", "user-1", "2026-11", "food"];
-    const observer = new QueryObserver(client, {
-      queryKey: key,
-      queryFn: () => {
-        const amount = projected ? 200 : 100;
-        fetched.push(amount);
-        return Promise.resolve(amount);
-      },
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await observer.refetch();
-      await handleGroupSignal(client, "g-1", 42);
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(client.getQueryData(key)).toBe(100);
-      projected = true;
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(client.getQueryData(key)).toBe(200);
-      expect(fetched).toEqual([100, 100, 200]);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it("coalesces many mutations and live events into one delayed Stats refetch per client", async () => {
-    let fetches = 0;
-    const observer = new QueryObserver(client, {
-      queryKey: ["stats", "spending", "user-1"],
-      queryFn: () => Promise.resolve(++fetches),
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await observer.refetch();
-      for (let i = 0; i < 10; i++) {
-        void refreshGroup(client, `g-${i}`);
-        await vi.advanceTimersByTimeAsync(100);
-      }
-      await handleGroupSignal(client, "g-other", 42);
-      const immediate = fetches;
-      await vi.advanceTimersByTimeAsync(2999);
-      expect(fetches).toBe(immediate);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(fetches).toBe(immediate + 1);
-      await vi.advanceTimersByTimeAsync(3000);
-      expect(fetches).toBe(immediate + 1);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it.each(["forced sign-out", "chosen sign-out", "unmount"] as const)(
-    "cancels pending Stats refreshes on %s",
-    async (ending) => {
-      vi.useRealTimers();
-      const user = makeUser(`Stats cleanup ${ending}`);
-      let groupId = "";
-      const { api, router, queryClient } = renderApp({
-        cookieUser: user,
-        path: "/settings",
-        seed: (groups) => {
-          groupId = groups.add(user, { name: "Stats cleanup" });
-        },
-      });
-      await screen.findByRole("button", { name: "登出" });
-      if (ending === "chosen sign-out") await import("../pages/LandingPage.js");
-      vi.useFakeTimers();
-      void refreshGroup(queryClient, groupId);
-      await vi.advanceTimersByTimeAsync(0);
-      if (ending === "unmount") {
-        cleanup();
-      } else if (ending === "chosen sign-out") {
-        act(() => {
-          fireEvent.click(screen.getByRole("button", { name: "登出" }));
-        });
-        await act(() => vi.advanceTimersByTimeAsync(100));
-      } else {
-        api.expireAccessToken();
-        api.setCookieUser(null);
-        await act(async () => {
-          await router.navigate(`/groups/${groupId}`);
-          await vi.advanceTimersByTimeAsync(100);
-        });
-        await vi.waitFor(() => {
-          expect(router.state.location.pathname).toContain("/sign-in");
-        });
-      }
-      let fetches = 0;
-      const observer = new QueryObserver(queryClient, {
-        queryKey: ["stats", "spending", "next-session"],
-        queryFn: () => Promise.resolve(++fetches),
-      });
-      const unsubscribe = observer.subscribe(() => {});
-      try {
-        await observer.refetch();
-        expect(fetches).toBe(1);
-        await act(() => vi.advanceTimersByTimeAsync(3000));
-        expect(fetches).toBe(1);
-      } finally {
-        unsubscribe();
-      }
-    },
-  );
 
   it("reconnects after expiry with a token from the session refresh path", async () => {
     vi.useRealTimers();

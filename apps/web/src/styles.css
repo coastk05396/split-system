@@ -427,37 +427,6 @@
   animation: bar-grow-left 280ms var(--ease-out-expo) backwards;
 }
 
-/* The statistics chart draws itself once when its page opens. */
-@keyframes stats-bar-enter {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-.stats-bar-enter {
-  transform-origin: bottom;
-  animation: stats-bar-enter 280ms var(--ease-out-expo) both;
-}
-@keyframes stats-ring-enter {
-  from {
-    stroke-dashoffset: 100;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-.stats-ring-enter {
-  animation: stats-ring-enter 280ms var(--ease-out-expo) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .stats-bar-enter,
-  .stats-ring-enter {
-    animation: none;
-  }
-}
-
 /* The tick that settles into "everyone is settled". */
 @keyframes settle-pop {
   from {
@@ -1140,20 +1109,6 @@ body::before {
   animation: list-stagger-in 160ms var(--ease-out) both;
 }
 
-/* Floating speech bubble spring pop-in for stats monthly bar (interruptible transition) */
-.bubble-spring {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  transform-origin: 50% 100%;
-  transition:
-    opacity 180ms var(--ease-out),
-    transform 200ms var(--ease-spring);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(4px) scale(0.92);
-  }
-}
-
 /* Hide scrollbar for seamless touch rails */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -1181,14 +1136,6 @@ body::before {
   .copy-icon-pop,
   .dialog-icon-enter {
     animation: none;
-  }
-  .bubble-spring {
-    transform: none;
-    transition: opacity 120ms var(--ease-out);
-    @starting-style {
-      opacity: 0;
-      transform: none;
-    }
   }
   .row-leave,
   .expense-delete-slide {
@@ -1391,8 +1338,7 @@ body::before {
 
 /* GPU-composited avatar stack spread & pointer-isolated hover nudges. */
 .avatar-stack-item,
-.hover-nudge-x,
-.stats-cat-icon {
+.hover-nudge-x {
   transition: transform 180ms var(--ease-spring);
 }
 .flight-card-city {
@@ -1422,9 +1368,6 @@ body::before {
   .flight-marquee:hover .flight-marquee-track {
     animation-play-state: paused;
   }
-  .stats-cat-btn:hover .stats-cat-icon {
-    transform: scale(1.05);
-  }
   .group:hover .hover-nudge-x {
     transform: translateX(3px);
   }
@@ -1446,14 +1389,12 @@ body::before {
 
 @media (prefers-reduced-motion: reduce) {
   .avatar-stack-item,
-  .hover-nudge-x,
-  .stats-cat-icon {
+  .hover-nudge-x {
     transition: none;
   }
   .group:active .avatar-stack-item:nth-child(n),
   .group:hover .avatar-stack-item:nth-child(n),
-  .group:hover .hover-nudge-x,
-  .stats-cat-btn:hover .stats-cat-icon {
+  .group:hover .hover-nudge-x {
     transform: none;
   }
 }
