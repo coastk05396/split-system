@@ -149,3 +149,10 @@ export function parseOffersResponse(raw: unknown): OffersResponse | null {
   }
   return { date: obj.date, updatedAt: obj.updatedAt, items };
 }
+
+/** Picks Today's Offer for Home: Ending Soon first, else newest, never outside BOGO-only brands. */
+export function selectTodaysOffer(items: readonly OfferItem[], today: string): OfferItem | null {
+  const tracked = items.filter((item) => item.category !== "");
+  const endingSoon = tracked.find((item) => isOfferEndingSoon(item.endDate, today));
+  return endingSoon ?? tracked[0] ?? null;
+}

@@ -67,6 +67,8 @@ const zhTW = {
   "home.flights.body": "台灣出發精選航線，即時特價一次看",
   "home.flightsMarquee.title": "今日低價機票",
   "home.flightsMarquee.more": "全部機票",
+  "home.offers.title": "今日好康",
+  "home.offers.viewAll": "看全部",
   "home.tab.title": "快速分帳",
   "home.tab.body": "吃飯、搭車，立刻記一筆",
   "home.tab.hint": "適合：聚餐分帳、室友合租、日常活動",

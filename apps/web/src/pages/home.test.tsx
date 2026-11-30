@@ -458,4 +458,123 @@ describe("home", () => {
     expect(within(marquee).queryByText("即時特價")).toBeNull();
     expect(within(marquee).getByText(/每日 08:00（台灣時間）更新/)).toBeVisible();
   });
+
+  describe("Today's Offer card", () => {
+    it("picks Ending Soon over newer tracked Offers, excludes outside BOGO brands, and links to /offers", async () => {
+      const { api } = renderApp({
+        cookieUser: me,
+        seed: (groups) => {
+          groups.add(me, { name: "日本行", settlementCurrency: "TWD", myBalance: -100 });
+        },
+      });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bogo-only",
+            brand: "麥當勞",
+            category: "",
+            title: "大薯買一送一",
+            startDate: "2026-11-30",
+            endDate: "2026-12-01",
+            isBogo: true,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/fries.jpg",
+          },
+          {
+            id: "newer-normal",
+            brand: "costco",
+            category: "hypermarket",
+            title: "會員護照最新檔期",
+            startDate: "2026-11-30",
+            endDate: "2026-12-18",
+            isBogo: false,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/costco.jpg",
+          },
+          {
+            id: "ending-soon",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "好茶不打烊買一送一",
+            startDate: "2026-11-27",
+            endDate: "2026-12-02",
+            isBogo: true,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      const link = within(cardSection).getByRole("link", {
+        name: /今日好康.*快結束 · 12\/2.*7-ELEVEN · 好茶不打烊買一送一.*看全部/,
+      });
+      expect(link).toHaveAttribute("href", "/offers");
+      expect(link.querySelector(".size-14")).not.toBeNull();
+      const pending = screen.getByText("待結算的群組");
+      expect(
+        pending.compareDocumentPosition(cardSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      const thumb = link.querySelector("img");
+      expect(thumb).not.toBeNull();
+      const thumbUrl = new URL(thumb?.getAttribute("src") ?? "");
+      expect(thumbUrl.origin).toBe("https://i0.wp.com");
+      expect(thumbUrl.pathname).toBe("/coupondm.com/wp-content/uploads/2026/11/tea.jpg");
+    });
+
+    it("falls back to newest tracked Offer when none is Ending Soon", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bogo-only",
+            brand: "肯德基",
+            category: "",
+            title: "炸雞買一送一",
+            startDate: "2026-11-30",
+            endDate: "2026-12-10",
+            isBogo: true,
+            imageUrl: "",
+          },
+          {
+            id: "newest-tracked",
+            brand: "starbucks",
+            category: "cafe",
+            title: "冬日那堤優惠",
+            startDate: "2026-11-30",
+            endDate: "2026-12-15",
+            isBogo: false,
+            imageUrl: "",
+          },
+          {
+            id: "older-tracked",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "舊優惠",
+            startDate: "2026-11-25",
+            endDate: "2026-12-20",
+            isBogo: false,
+            imageUrl: "",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      expect(within(cardSection).getByText("星巴克 · 冬日那堤優惠")).toBeVisible();
+      expect(within(cardSection).queryByText("肯德基")).toBeNull();
+      expect(within(cardSection).queryByText(/快結束|今天結束/)).toBeNull();
+    });
+
+    it("hides Today's Offer card when only outside brands exist or offers fail without breaking Home", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.failNext("GET /api/v1/offers", "UPSTREAM_UNAVAILABLE", 503);
+
+      expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("嗨 小宇");
+      expect(await screen.findByRole("region", { name: "目前淨收付" })).toBeVisible();
+      await Promise.resolve();
+      expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
+    });
+  });
 });

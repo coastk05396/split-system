@@ -63,6 +63,8 @@ export const en: Record<MessageId, string> = {
   "home.flights.body": "Daily deals from Taiwan",
   "home.flightsMarquee.title": "Today's Cheap Flights",
   "home.flightsMarquee.more": "All deals",
+  "home.offers.title": "Today's offer",
+  "home.offers.viewAll": "See all",
   "home.tab.title": "Quick split",
   "home.tab.body": "Meals, rides: log one right away",
   "home.tab.hint": "Good for: dinners, flatmates, everyday plans",
