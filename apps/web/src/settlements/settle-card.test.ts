@@ -186,7 +186,7 @@ describe("settled flex card", () => {
     // Bottom sprout green button
     expect(json).toContain('"text":"查看結算 ↗"');
     expect(json).not.toContain('"text":"✨ 查看結算 ↗"');
-    expect(json).toContain('"backgroundColor":"#2E9D71"');
+    expect(json).toContain('"backgroundColor":"#24845E"');
 
     // No legacy texts or image hero banners
     expect(json).not.toContain("幾人分");
