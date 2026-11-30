@@ -268,7 +268,8 @@ describe("public landing route", () => {
     expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
   });
 
-  it("hides expired Offers on /landing when Taipei midnight passes", async () => {
+  it("hides expired Offers on /landing when Taipei midnight passes and dismisses open dialog without reopening on refetch", async () => {
+    const user = userEvent.setup();
     vi.setSystemTime(Date.parse("2026-11-30T15:59:55.000Z"));
     const { api } = renderApp({ path: "/landing" });
     api.offers = {
@@ -288,12 +289,44 @@ describe("public landing route", () => {
       ],
     };
 
-    expect(await screen.findByRole("button", { name: /今日到期優/ })).toBeVisible();
+    const tile = await screen.findByRole("button", { name: /今日到期優/ });
+    await user.click(tile);
+    expect(await screen.findByRole("dialog", { name: "今日到期優" })).toBeVisible();
+    expect(window.history.state).toMatchObject({ offerDialog: "ending-1130" });
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
     await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
     });
+    await waitFor(() => {
+      expect(
+        (window.history.state as { offerDialog?: string } | null)?.offerDialog,
+      ).toBeUndefined();
+    });
+
+    api.offers = {
+      date: "2026-12-01",
+      updatedAt: "2026-11-30T22:00:00.000Z",
+      items: [
+        {
+          id: "ending-1130",
+          brand: "7-eleven",
+          category: "convenience",
+          title: "今日到期優",
+          startDate: "2026-11-29",
+          endDate: "2026-12-05",
+          isBogo: false,
+          imageUrl: "",
+        },
+      ],
+    };
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByRole("button", { name: /今日到期優/ })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

@@ -150,8 +150,11 @@ describe("public offers board (/offers)", () => {
     expect(within(dialog).getByText("快結束 · 12/2")).toBeVisible();
     expect(within(dialog).queryByRole("link")).toBeNull();
 
+    const dialogBody = within(dialog).getByTestId("offer-dialog-body");
+    expect(dialogBody).toHaveClass("overflow-y-auto", "min-h-0", "flex-1");
     const dialogImg = dialog.querySelector("img");
     expect(dialogImg).not.toBeNull();
+    expect(dialogImg?.parentElement).toHaveClass("shrink-0", "w-full");
     expect(dialogImg).toHaveClass("w-full", "h-auto");
     expect(dialogImg).not.toHaveClass("max-h-[64dvh]");
     const dialogImgUrl = new URL(dialogImg?.getAttribute("src") ?? "");
@@ -476,5 +479,70 @@ describe("public offers board (/offers)", () => {
         callsAfterMidnight,
       );
     });
+  });
+
+  it("cleans up history entry and clears selected Offer when open coupon expires, so first Back leaves /offers and refetch never reopens it", async () => {
+    const user = userEvent.setup();
+    vi.setSystemTime(Date.parse("2026-11-30T15:59:55.000Z"));
+    window.history.replaceState(null, "", "/landing");
+    window.history.pushState(null, "", "/offers");
+    const view = renderApp({ history: "browser" });
+    view.api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        offer("today-only", {
+          title: "即將過期優惠券",
+          startDate: "2026-11-29",
+          endDate: "2026-11-30",
+        }),
+      ],
+    };
+
+    const tile = await screen.findByRole("button", { name: /即將過期優惠券/ });
+    await user.click(tile);
+    expect(await screen.findByRole("dialog", { name: "即將過期優惠券" })).toBeVisible();
+    expect(window.history.state).toMatchObject({ offerDialog: "today-only" });
+
+    // Roll past Taipei midnight while coupon dialog is open
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(
+        (window.history.state as { offerDialog?: string } | null)?.offerDialog,
+      ).toBeUndefined();
+    });
+    expect(view.router.state.location.pathname).toBe("/offers");
+
+    // Later refetch returning the same Offer id must NOT reopen the dismissed dialog
+    view.api.offers = {
+      date: "2026-12-01",
+      updatedAt: "2026-11-30T22:00:00.000Z",
+      items: [
+        offer("today-only", {
+          title: "即將過期優惠券",
+          startDate: "2026-11-29",
+          endDate: "2026-12-05",
+        }),
+      ],
+    };
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByRole("button", { name: /即將過期優惠券/ })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // First Back after automatic dismissal immediately leaves /offers for /landing
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => {
+      expect(view.router.state.location.pathname).toBe("/landing");
+    });
+    expect(window.location.pathname).toBe("/landing");
   });
 });

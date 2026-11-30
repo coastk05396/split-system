@@ -33,8 +33,11 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
         </Dialog.Close>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6 md:py-5">
-        <div className="w-full overflow-hidden rounded-2xl border border-fl-hair bg-white p-3">
+      <div
+        data-testid="offer-dialog-body"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6 md:py-5"
+      >
+        <div className="w-full shrink-0 overflow-hidden rounded-2xl border border-fl-hair bg-white p-3">
           {showImage ? (
             <img
               src={largeUrl}
@@ -51,7 +54,7 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex shrink-0 flex-col gap-2">
           <Dialog.Title className="text-[19px] leading-snug font-black text-fl-ink">
             {offer.title}
           </Dialog.Title>
@@ -76,6 +79,14 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
   );
 }
 
+function isCouponHistoryEntry(offerId: string): boolean {
+  return (
+    typeof window.history.state === "object" &&
+    window.history.state !== null &&
+    (window.history.state as { offerDialog?: unknown }).offerDialog === offerId
+  );
+}
+
 /** Full-screen coupon sheet on phones, centred 560px modal on desktop; Esc, close, scrim and back gesture close it. */
 export function OfferCouponDialog({
   offer,
@@ -88,7 +99,7 @@ export function OfferCouponDialog({
   returnFocusTo: HTMLElement | null;
   onClose: () => void;
 }) {
-  const pushedRef = useRef(false);
+  const pushedOfferIdRef = useRef<string | null>(null);
   const wasOpenRef = useRef(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -98,6 +109,15 @@ export function OfferCouponDialog({
 
   const open = offer !== null;
   const offerId = offer?.id ?? null;
+
+  function popCouponHistory() {
+    const pushedId = pushedOfferIdRef.current;
+    if (pushedId === null) return;
+    pushedOfferIdRef.current = null;
+    if (isCouponHistoryEntry(pushedId)) {
+      window.history.back();
+    }
+  }
 
   useEffect(() => {
     if (open) {
@@ -109,17 +129,22 @@ export function OfferCouponDialog({
   }, [open, returnFocusTo]);
 
   useEffect(() => {
-    if (!open || offerId === null) return;
-    const currentState =
-      typeof window.history.state === "object" && window.history.state !== null
-        ? (window.history.state as Record<string, unknown>)
-        : {};
-    window.history.pushState({ ...currentState, offerDialog: offerId }, "");
-    pushedRef.current = true;
+    if (!open || offerId === null) {
+      popCouponHistory();
+      return;
+    }
+    if (!isCouponHistoryEntry(offerId)) {
+      const currentState =
+        typeof window.history.state === "object" && window.history.state !== null
+          ? (window.history.state as Record<string, unknown>)
+          : {};
+      window.history.pushState({ ...currentState, offerDialog: offerId }, "");
+    }
+    pushedOfferIdRef.current = offerId;
 
     function handlePopState() {
-      if (!pushedRef.current) return;
-      pushedRef.current = false;
+      if (pushedOfferIdRef.current !== offerId) return;
+      pushedOfferIdRef.current = null;
       onCloseRef.current();
     }
 
@@ -131,10 +156,7 @@ export function OfferCouponDialog({
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) return;
-    if (pushedRef.current) {
-      pushedRef.current = false;
-      window.history.back();
-    }
+    popCouponHistory();
     onClose();
   }
 

@@ -5,7 +5,7 @@ import {
   selectCategoryOfferSamples,
 } from "@split/shared";
 import { ArrowRight, PlaneTakeoff, ReceiptText, Tag } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { CategoryIcon } from "../expenses/CategoryIcon.js";
 import { useDailyFlights } from "../flights/api.js";
@@ -57,6 +57,12 @@ export function LandingPage() {
     selectedOffer === null
       ? null
       : (offers.data.items.find((o) => o.id === selectedOffer.id) ?? null);
+
+  useEffect(() => {
+    if (!offers.isPending && selectedOffer !== null && activeOffer === null) {
+      setSelectedOffer(null);
+    }
+  }, [offers.isPending, selectedOffer, activeOffer]);
 
   return (
     <div className="landing-editorial flex min-h-dvh flex-col">

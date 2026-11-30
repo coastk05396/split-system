@@ -1,5 +1,5 @@
 import { OFFER_CATEGORIES, type OfferCategory, type OfferItem } from "@split/shared";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loading } from "../groups/ui.js";
 import { type MessageId, t } from "../i18n/messages.js";
 import { useOffers } from "../offers/api.js";
@@ -45,12 +45,21 @@ export function OffersPage() {
   const [selectedOffer, setSelectedOffer] = useState<OfferItem | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
+  const activeOffer =
+    selectedOffer === null
+      ? null
+      : (query.data.items.find((item) => item.id === selectedOffer.id) ?? null);
+
+  useEffect(() => {
+    if (!query.isPending && selectedOffer !== null && activeOffer === null) {
+      setSelectedOffer(null);
+    }
+  }, [query.isPending, selectedOffer, activeOffer]);
+
   if (query.isPending) return <Loading />;
 
   const { updatedAt, items } = query.data;
   const today = query.today;
-  const activeOffer =
-    selectedOffer === null ? null : (items.find((item) => item.id === selectedOffer.id) ?? null);
   const bogoOffers = items.filter((item) => item.isBogo);
   const categoryOffers = items.filter((item) => item.category !== "");
   const counts: Record<OfferFilter, number> = {
