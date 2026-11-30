@@ -1,9 +1,4 @@
-import {
-  OFFER_CATEGORIES,
-  type OfferCategory,
-  type OfferItem,
-  taipeiTodayDate,
-} from "@split/shared";
+import { OFFER_CATEGORIES, type OfferCategory, type OfferItem } from "@split/shared";
 import { useRef, useState } from "react";
 import { Loading } from "../groups/ui.js";
 import { type MessageId, t } from "../i18n/messages.js";
@@ -52,8 +47,10 @@ export function OffersPage() {
 
   if (query.isPending) return <Loading />;
 
-  const { date, updatedAt, items } = query.data;
-  const today = date !== "" ? date : taipeiTodayDate();
+  const { updatedAt, items } = query.data;
+  const today = query.today;
+  const activeOffer =
+    selectedOffer === null ? null : (items.find((item) => item.id === selectedOffer.id) ?? null);
   const bogoOffers = items.filter((item) => item.isBogo);
   const categoryOffers = items.filter((item) => item.category !== "");
   const counts: Record<OfferFilter, number> = {
@@ -81,7 +78,7 @@ export function OffersPage() {
         <div
           role="group"
           aria-label={t("offers.filterLabel")}
-          className="grid grid-cols-2 gap-1.5 min-[380px]:grid-cols-[1.3fr_1fr_1fr] md:flex md:flex-wrap md:items-center md:gap-2"
+          className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5 md:flex md:flex-wrap md:items-center md:gap-2"
         >
           {CATEGORY_FILTERS.map((key) => {
             const active = filter === key;
@@ -103,16 +100,20 @@ export function OffersPage() {
                 onClick={() => {
                   setFilter((prev) => (prev === key ? "all" : key));
                 }}
-                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer flex-wrap items-center justify-center gap-x-1 gap-y-0.5 rounded-full border px-1.5 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none sm:px-2.5 sm:text-xs md:gap-1.5 md:px-3.5 md:text-[13px] ${pillClass}`}
+                className={`press-pill inline-flex min-h-10 min-w-0 cursor-pointer flex-col items-center justify-center gap-x-1 gap-y-0.5 rounded-full border px-1 py-1.5 text-[10.5px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green motion-reduce:transition-none min-[360px]:text-[11px] min-[400px]:flex-row sm:px-2.5 sm:text-xs md:gap-1.5 md:px-3.5 md:text-[13px] ${pillClass}`}
               >
-                {key === "bogo" && (
-                  <span
-                    aria-hidden="true"
-                    className="size-[9px] shrink-0 rounded-full bg-[#7CC56F]"
-                  />
-                )}
-                <span className="min-w-0 text-center leading-tight text-balance">{label}</span>
-                <span className={`shrink-0 ${countClass}`}>{counts[key]}</span>
+                <span className="inline-flex min-w-0 max-w-full items-center justify-center gap-1">
+                  {key === "bogo" && (
+                    <span
+                      aria-hidden="true"
+                      className="size-[9px] shrink-0 rounded-full bg-[#7CC56F]"
+                    />
+                  )}
+                  <span className="min-w-0 text-center leading-tight [overflow-wrap:anywhere] text-balance">
+                    {label}
+                  </span>
+                </span>
+                <span className={`shrink-0 leading-none ${countClass}`}>{counts[key]}</span>
               </button>
             );
           })}
@@ -153,7 +154,7 @@ export function OffersPage() {
       )}
 
       <OfferCouponDialog
-        offer={selectedOffer}
+        offer={activeOffer}
         today={today}
         returnFocusTo={triggerRef.current}
         onClose={() => {

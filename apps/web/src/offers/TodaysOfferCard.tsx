@@ -1,9 +1,4 @@
-import {
-  getOfferBrandName,
-  resizedOfferImageUrl,
-  selectTodaysOffer,
-  taipeiTodayDate,
-} from "@split/shared";
+import { getOfferBrandName, resizedOfferImageUrl, selectTodaysOffer } from "@split/shared";
 import { ChevronRight, Clock } from "lucide-react";
 import { useState } from "react";
 import { getLocale, t } from "../i18n/messages.js";
@@ -14,12 +9,11 @@ import { formatOfferValidity } from "./OfferTile.js";
 
 /** Compact Today's Offer teaser rendered on the signed-in Home below the Group list. */
 export function TodaysOfferCard() {
-  const { data, isPending, isError } = useOffers();
+  const { data, today, isPending, isError } = useOffers();
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
 
   if (isPending || isError) return null;
 
-  const today = data.date !== "" ? data.date : taipeiTodayDate();
   const offer = selectTodaysOffer(data.items, today);
   if (offer === null) return null;
 

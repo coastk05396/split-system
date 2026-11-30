@@ -4,7 +4,7 @@ import type { Me } from "@split/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { StrictMode } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from "react-router";
 import { AppProviders, type AppDeps } from "../src/app/AppProviders.js";
 import { routes } from "../src/app/routes.js";
 import type { CacheStorage } from "../src/groups/cache-persistence.js";
@@ -18,6 +18,8 @@ export interface RenderAppOptions {
   strictMode?: boolean;
   webSocket?: typeof WebSocket;
   path?: string;
+  /** Optional React Router history backend (`"memory"` by default; `"browser"` uses `window.history`). */
+  history?: "memory" | "browser";
   /** Optional React Router history state for the initial entry. */
   initialState?: unknown;
   /** A User whose refresh cookie the browser already holds. */
@@ -93,13 +95,16 @@ export function renderApp(options: RenderAppOptions = {}): RenderedApp {
   };
   if (options.webSocket !== undefined) deps.webSocket = options.webSocket;
   const initialPath = options.pathFor?.() ?? options.path ?? "/";
-  const router = createMemoryRouter(routes, {
-    initialEntries: [
-      options.initialState === undefined
-        ? initialPath
-        : { pathname: initialPath, state: options.initialState },
-    ],
-  });
+  const router =
+    options.history === "browser"
+      ? createBrowserRouter(routes)
+      : createMemoryRouter(routes, {
+          initialEntries: [
+            options.initialState === undefined
+              ? initialPath
+              : { pathname: initialPath, state: options.initialState },
+          ],
+        });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const app = (
     <AppProviders deps={deps} queryClient={queryClient}>

@@ -34,7 +34,7 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6 md:py-5">
-        <div className="flex min-h-48 w-full items-center justify-center overflow-hidden rounded-2xl border border-fl-hair bg-white p-3">
+        <div className="w-full overflow-hidden rounded-2xl border border-fl-hair bg-white p-3">
           {showImage ? (
             <img
               src={largeUrl}
@@ -42,10 +42,10 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
               onError={() => {
                 setImageBroken(true);
               }}
-              className="max-h-[64dvh] w-full object-contain"
+              className="block h-auto w-full"
             />
           ) : (
-            <div className="flex py-12">
+            <div className="flex min-h-48 items-center justify-center py-8">
               <BrandChip brand={offer.brand} size="lg" />
             </div>
           )}

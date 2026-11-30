@@ -3,7 +3,6 @@ import {
   type FlightRegion,
   type OfferItem,
   selectCategoryOfferSamples,
-  taipeiTodayDate,
 } from "@split/shared";
 import { ArrowRight, PlaneTakeoff, ReceiptText, Tag } from "lucide-react";
 import { useRef, useState } from "react";
@@ -53,7 +52,11 @@ export function LandingPage() {
     !flights.isPending && boardGroups.length > 0,
   );
   const offerSamples = selectCategoryOfferSamples(offers.data.items);
-  const offerToday = offers.data.date !== "" ? offers.data.date : taipeiTodayDate();
+  const offerToday = offers.today;
+  const activeOffer =
+    selectedOffer === null
+      ? null
+      : (offers.data.items.find((o) => o.id === selectedOffer.id) ?? null);
 
   return (
     <div className="landing-editorial flex min-h-dvh flex-col">
@@ -244,7 +247,7 @@ export function LandingPage() {
         </div>
       </footer>
       <OfferCouponDialog
-        offer={selectedOffer}
+        offer={activeOffer}
         today={offerToday}
         returnFocusTo={offerTriggerRef.current}
         onClose={() => {

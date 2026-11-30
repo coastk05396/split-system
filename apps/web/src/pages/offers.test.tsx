@@ -1,7 +1,7 @@
 import type { OfferItem } from "@split/shared";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
 import { renderApp } from "../../test/render-app.js";
 
@@ -20,6 +20,15 @@ function offer(id: string, over: Partial<OfferItem> = {}): OfferItem {
 }
 
 describe("public offers board (/offers)", () => {
+  beforeEach(() => {
+    // 2026-11-30 10:00:00 Asia/Taipei
+    vi.useFakeTimers({ now: Date.parse("2026-11-30T02:00:00.000Z"), shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
   it("renders signed out with sr-only heading, resized image tiles, Ending Soon / Ends today pills, and update timestamp", async () => {
     const view = renderApp({ path: "/offers" });
     view.api.offers = {
@@ -143,6 +152,8 @@ describe("public offers board (/offers)", () => {
 
     const dialogImg = dialog.querySelector("img");
     expect(dialogImg).not.toBeNull();
+    expect(dialogImg).toHaveClass("w-full", "h-auto");
+    expect(dialogImg).not.toHaveClass("max-h-[64dvh]");
     const dialogImgUrl = new URL(dialogImg?.getAttribute("src") ?? "");
     expect(dialogImgUrl.origin).toBe("https://i0.wp.com");
     expect(dialogImgUrl.pathname).toBe("/coupondm.com/wp-content/uploads/2026/11/tea.jpg");
@@ -159,20 +170,6 @@ describe("public offers board (/offers)", () => {
     expect(await screen.findByRole("dialog", { name: "大杯拿鐵買一送一" })).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(tile).toHaveFocus();
-
-    // Open again and close via real history back traversal -> stays on /offers and returns focus
-    await user.click(tile);
-    expect(await screen.findByRole("dialog", { name: "大杯拿鐵買一送一" })).toBeVisible();
-    expect(window.history.state).toMatchObject({ offerDialog: "1" });
-    act(() => {
-      window.history.back();
-    });
-    await waitFor(() => {
-      expect(screen.queryByRole("dialog")).toBeNull();
-    });
-    expect((window.history.state as { offerDialog?: string } | null)?.offerDialog).toBeUndefined();
-    expect(view.router.state.location.pathname).toBe("/offers");
     expect(tile).toHaveFocus();
 
     // Open again and close via scrim click -> returns focus
@@ -295,10 +292,12 @@ describe("public offers board (/offers)", () => {
     const bogoBtn = within(filterGroup).getByRole("button", { name: /BOGO/ });
     const allBtn = within(filterGroup).getByRole("button", { name: /All/ });
 
+    // 3 columns even at 320px without truncate clipping
+    expect(filterGroup).toHaveClass("grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]");
     // Opaque white count text on #24845E and #C8312B for WCAG AA contrast
-    expect(allBtn.querySelector("span:last-child")).toHaveClass("text-white");
-    expect(allBtn.querySelector("span:last-child")).not.toHaveClass("text-white/90");
-    expect(bogoBtn.querySelector("span:last-child")).toHaveClass("text-white");
+    expect(allBtn.querySelector(":scope > span:last-child")).toHaveClass("text-white");
+    expect(allBtn.querySelector(":scope > span:last-child")).not.toHaveClass("text-white/90");
+    expect(bogoBtn.querySelector(":scope > span:last-child")).toHaveClass("text-white");
 
     // All excludes outside BOGO-only brands
     expect(allBtn).toHaveTextContent("2");
@@ -391,5 +390,91 @@ describe("public offers board (/offers)", () => {
     await user.click(evilTile);
     const dialog = await screen.findByRole("dialog", { name: "惡意網域測試" });
     expect(dialog.querySelector("img")).toBeNull();
+  });
+
+  it("closes coupon on first browser Back without leaving /offers, then navigates to previous route on second Back", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/landing");
+    window.history.pushState(null, "", "/offers");
+    const view = renderApp({ history: "browser" });
+    view.api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [offer("1", { title: "瀏覽器返回優惠測試" })],
+    };
+
+    const tile = await screen.findByRole("button", { name: /瀏覽器返回優惠測試/ });
+    await user.click(tile);
+    expect(await screen.findByRole("dialog", { name: "瀏覽器返回優惠測試" })).toBeVisible();
+    expect(window.history.state).toMatchObject({ offerDialog: "1" });
+
+    // First Back: closes coupon dialog, stays on /offers, returns focus
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(view.router.state.location.pathname).toBe("/offers");
+    expect(window.location.pathname).toBe("/offers");
+    expect(tile).toHaveFocus();
+
+    // Second Back: reaches /landing
+    act(() => {
+      window.history.back();
+    });
+    await waitFor(() => {
+      expect(view.router.state.location.pathname).toBe("/landing");
+    });
+    expect(window.location.pathname).toBe("/landing");
+  });
+
+  it("hides expired Offers at Taipei midnight rollover even on cached data and revalidates on focus/visibility", async () => {
+    // 2026-11-30 23:59:55 Asia/Taipei (= 15:59:55Z)
+    vi.setSystemTime(Date.parse("2026-11-30T15:59:55.000Z"));
+    const view = renderApp({ path: "/offers" });
+    view.api.offers = {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [
+        offer("today-only", {
+          title: "今日最後一天咖啡",
+          startDate: "2026-11-29",
+          endDate: "2026-11-30",
+        }),
+        offer("still-valid", {
+          title: "十二月繼續特價",
+          startDate: "2026-11-29",
+          endDate: "2026-12-03",
+        }),
+      ],
+    };
+
+    expect(await screen.findByRole("button", { name: /今日最後一天咖啡/ })).toHaveTextContent(
+      "今天結束",
+    );
+    const callsAfterMount = view.api.calls.filter((c) => c === "GET /api/v1/offers").length;
+
+    // Roll past Taipei midnight -> stale API payload is immediately filtered out and revalidation fires
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: /今日最後一天咖啡/ })).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: /十二月繼續特價/ })).toBeVisible();
+    const callsAfterMidnight = view.api.calls.filter((c) => c === "GET /api/v1/offers").length;
+    expect(callsAfterMidnight).toBeGreaterThan(callsAfterMount);
+
+    // Focus / visibility resume also revalidates
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => {
+      expect(view.api.calls.filter((c) => c === "GET /api/v1/offers").length).toBeGreaterThan(
+        callsAfterMidnight,
+      );
+    });
   });
 });

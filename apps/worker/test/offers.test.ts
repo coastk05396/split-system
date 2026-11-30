@@ -463,7 +463,8 @@ describe("coupondm Offers cron through the public route", () => {
             id: 602,
             date: "2026-11-30T09:00:00",
             title: {
-              rendered: "全家》1️⃣買café👍🏽🇹🇼👨‍👩‍👧‍👦第2杯優惠&#9999999;&#55296;&#x110000;【2026/12/4 止】",
+              rendered:
+                "全家》買café👍🏽🇹🇼👨‍👩‍👧‍👦第2️⃣送1️⃣優惠&#9999999;&#55296;&#x110000;【2026/12/4 止】",
             },
             categories: [680787160, 680788733],
             jetpack_featured_media_url:
@@ -556,7 +557,7 @@ describe("coupondm Offers cron through the public route", () => {
         id: "602",
         brand: "familymart",
         category: "convenience",
-        title: "買 café 第2杯優惠",
+        title: "買 café 第2送1優惠",
         startDate: "2026-11-30",
         endDate: "2026-12-04",
         isBogo: true,

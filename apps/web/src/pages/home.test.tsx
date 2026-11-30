@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
 import { renderApp } from "../../test/render-app.js";
 
@@ -460,6 +460,14 @@ describe("home", () => {
   });
 
   describe("Today's Offer card", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: Date.parse("2026-11-30T02:00:00.000Z"), shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("picks Ending Soon over newer tracked Offers, excludes outside BOGO brands, and links to /offers", async () => {
       const { api } = renderApp({
         cookieUser: me,
@@ -599,6 +607,35 @@ describe("home", () => {
       const cardSection = await screen.findByRole("region", { name: "今日好康" });
       expect(cardSection.querySelector("img")).toBeNull();
       expect(cardSection.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+    });
+
+    it("hides Today's Offer card after Taipei midnight when its Offer expires", async () => {
+      vi.setSystemTime(Date.parse("2026-11-30T15:59:55.000Z"));
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "ending-1130",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "今日最後優惠",
+            startDate: "2026-11-29",
+            endDate: "2026-11-30",
+            isBogo: false,
+            imageUrl: "",
+          },
+        ],
+      };
+
+      expect(await screen.findByRole("region", { name: "今日好康" })).toBeVisible();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
+      });
     });
   });
 });
