@@ -65,11 +65,11 @@ How far a fare sits below its Baseline's typical high price, `Math.round((typica
 _Avoid_: Strong Buy, Price Score, Price drop / 降幅 (it is not a change versus an earlier price), Good Deal (there is no deal-only admission gate)
 
 **User**:
-One real person, who may sign in through more than one Identity.
+One real person, who may sign in through more than one Identity. Shown to people as "小芽帳號" (zh-TW).
 _Avoid_: Account, member (when meaning the person outside a Group)
 
 **Identity**:
-One way a User proves who they are, such as a Google sign-in or a LINE sign-in.
+One way a User proves who they are, such as a Google sign-in or a LINE sign-in. Shown to people as "登入方式" (zh-TW), never as "Google 帳號" or "LINE 帳號", so it is not mistaken for a User.
 _Avoid_: Login, provider account
 
 **Session**:

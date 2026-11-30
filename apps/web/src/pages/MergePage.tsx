@@ -1,5 +1,5 @@
 import type { MergePreview, MergeUserPreview, Provider } from "@split/shared";
-import { ArrowLeft } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiFailure, type ErrorCode } from "../api/errors.js";
@@ -114,7 +114,7 @@ function UserSideCard({
 
 /**
  * Confirmation screen when linking an Identity that already belongs to another User (ADR 0017).
- * Shows both Users side by side (kept one on the left), each User's Groups, and on the Link code
+ * Shows both Users stacked (kept one on top), each User's Groups, and on the Link code
  * path warns and requires ticking "both are me" before Merge becomes enabled.
  */
 export function MergePage() {
@@ -240,7 +240,7 @@ export function MergePage() {
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pb-8">
       <h1 className="text-2xl font-black md:text-3xl">{t("merge.title")}</h1>
 
-      <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-[1fr_auto_1fr]">
+      <div className="grid grid-cols-1 items-stretch gap-3">
         <UserSideCard
           side={preview.kept}
           label={t("merge.keptCard")}
@@ -248,11 +248,12 @@ export function MergePage() {
           kept={true}
           mergingIds={mergingIds}
         />
-        <div
-          aria-hidden="true"
-          className="flex items-center justify-center text-sprout-600 max-sm:rotate-90"
-        >
-          <ArrowLeft className="size-6" />
+        <div aria-hidden="true" className="flex items-center justify-center text-sprout-600">
+          <span className="merge-flow">
+            <ChevronUp />
+            <ChevronUp />
+            <ChevronUp />
+          </span>
         </div>
         <UserSideCard
           side={preview.other}
@@ -287,11 +288,16 @@ export function MergePage() {
         </>
       ) : (
         <>
-          <p className="text-sm font-bold text-red-700">{t("merge.irreversible")}</p>
+          <div className="flex flex-col gap-1 text-sm text-pretty">
+            <p>{t("merge.keeps")}</p>
+            <p className="font-bold text-red-700">{t("merge.irreversible")}</p>
+          </div>
 
           {requiresTick && (
             <div className={`${card} flex flex-col gap-3 border-amber-300/80 bg-amber-50/70 p-4`}>
-              <p className="text-sm font-medium text-amber-950">{t("merge.linkCodeWarning")}</p>
+              <p className="text-sm font-medium text-pretty text-amber-950">
+                {t("merge.linkCodeWarning")}
+              </p>
               <label
                 htmlFor={tickId}
                 className="flex cursor-pointer items-center gap-3 text-sm font-bold select-none"

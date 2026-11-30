@@ -25,7 +25,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     // Fake Google returns token "fake|g-1|Google 小宇" by default.
     api.googleOwners = new Map([["g-1", other]]);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "確認合併帳號" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" })).toBeVisible();
 
     const keptCard = screen.getByRole("region", { name: "保留的帳號" });
     const otherCard = screen.getByRole("region", { name: "將被合併的帳號" });
@@ -38,12 +38,12 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     expect(within(otherCard).getByText("Google旅遊")).toBeVisible();
 
     expect(screen.getByText(/無法復原/)).toBeVisible();
-    expect(screen.getByText(/不是你.*請按取消/)).toBeVisible();
+    expect(screen.getByText(/不是你就按取消/)).toBeVisible();
 
     const mergeButton = screen.getByRole("button", { name: "合併帳號" });
     expect(mergeButton).toBeDisabled();
 
-    await user.click(screen.getByRole("checkbox", { name: "這兩個帳號都是我本人" }));
+    await user.click(screen.getByRole("checkbox", { name: "兩個都是我" }));
     expect(mergeButton).toBeEnabled();
 
     await user.click(mergeButton);
@@ -66,7 +66,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.linkCodes.set("code-1", kept);
     api.googleOwners = new Map([["g-1", other]]);
 
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
     expect(screen.queryByRole("navigation")).toBeNull();
     await user.click(screen.getByRole("button", { name: "取消" }));
 
@@ -88,7 +88,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
 
     const list = await screen.findByRole("list", { name: "已連結的帳號" });
     await user.click(within(accountRow(list, "LINE")).getByRole("button", { name: "連接" }));
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
     await user.click(screen.getByRole("button", { name: "取消" }));
 
     await screen.findByRole("heading", { level: 1, name: "我的設定" });
@@ -110,13 +110,13 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
 
     const list = await screen.findByRole("list", { name: "已連結的帳號" });
     await user.click(within(accountRow(list, "LINE")).getByRole("button", { name: "連接" }));
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
 
     api.failNext("POST /api/v1/auth/merge/cancel", "INTERNAL", 500);
     await user.click(screen.getByRole("button", { name: "取消" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("出了點狀況");
-    expect(screen.getByRole("heading", { level: 1, name: "確認合併帳號" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "合併小芽帳號" })).toBeVisible();
     const cancelButton = screen.getByRole("button", { name: "取消" });
     expect(cancelButton).toBeEnabled();
 
@@ -248,8 +248,8 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.linkCodes.set("code-1", kept);
     api.googleOwners = new Map([["g-1", other]]);
 
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
-    await user.click(screen.getByRole("checkbox", { name: "這兩個帳號都是我本人" }));
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
+    await user.click(screen.getByRole("checkbox", { name: "兩個都是我" }));
     api.failNext("POST /api/v1/auth/merge/confirm", "UNAUTHORIZED", 401);
     await user.click(screen.getByRole("button", { name: "合併帳號" }));
 
@@ -274,12 +274,12 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.googleOwners = new Map([["g-1", other]]);
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Confirm account merge" }),
+      await screen.findByRole("heading", { level: 1, name: "Merge Sprout accounts" }),
     ).toBeVisible();
     await waitFor(() => {
-      expect(screen.getByRole("checkbox", { name: "Both accounts are me" })).toBeVisible();
+      expect(screen.getByRole("checkbox", { name: "Both are me" })).toBeVisible();
     });
-    expect(screen.getByText(/cannot be undone/i)).toBeVisible();
+    expect(screen.getByText(/can.t be undone/i)).toBeVisible();
     expect(screen.getByRole("button", { name: "Merge accounts" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
   });
@@ -298,7 +298,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.linkCodes.set("code-1", kept);
     api.googleOwners = new Map([["g-1", other]]);
 
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
 
     const keptCard = screen.getByRole("region", { name: "保留的帳號" });
     const otherCard = screen.getByRole("region", { name: "將被合併的帳號" });
@@ -330,7 +330,7 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.linkCodes.set("code-1", kept);
     api.googleOwners = new Map([["g-1", other]]);
 
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
     const keptCard = screen.getByRole("region", { name: "保留的帳號" });
     expect(within(keptCard).getByText("合併中")).toBeVisible();
   });
@@ -351,8 +351,8 @@ describe("/merge (confirming a Merge on the Link code path)", () => {
     api.googleOwners = new Map([["g-1", other]]);
     api.failMergeGroups.add(flakyGroupId);
 
-    await screen.findByRole("heading", { level: 1, name: "確認合併帳號" });
-    await user.click(screen.getByRole("checkbox", { name: "這兩個帳號都是我本人" }));
+    await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" });
+    await user.click(screen.getByRole("checkbox", { name: "兩個都是我" }));
     await user.click(screen.getByRole("button", { name: "合併帳號" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/合併中/);
@@ -389,7 +389,7 @@ describe("/merge (confirming a Merge on the Settings connect-LINE path)", () => 
     const list = await screen.findByRole("list", { name: "已連結的帳號" });
     await user.click(within(accountRow(list, "LINE")).getByRole("button", { name: "連接" }));
 
-    expect(await screen.findByRole("heading", { level: 1, name: "確認合併帳號" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" })).toBeVisible();
 
     const keptCard = screen.getByRole("region", { name: "保留的帳號" });
     const otherCard = screen.getByRole("region", { name: "將被合併的帳號" });
@@ -404,7 +404,7 @@ describe("/merge (confirming a Merge on the Settings connect-LINE path)", () => 
 
     expect(screen.getByText(/無法復原/)).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByText(/不是你.*請按取消/)).toBeNull();
+    expect(screen.queryByText(/不是你就按取消/)).toBeNull();
 
     const mergeButton = screen.getByRole("button", { name: "合併帳號" });
     expect(mergeButton).toBeEnabled();
@@ -440,7 +440,7 @@ describe("/merge (confirming a Merge on the Settings connect-LINE path)", () => 
     await user.click(within(accountRow(list, "LINE")).getByRole("button", { name: "Connect" }));
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Confirm account merge" }),
+      await screen.findByRole("heading", { level: 1, name: "Merge Sprout accounts" }),
     ).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
     const mergeButton = screen.getByRole("button", { name: "Merge accounts" });
@@ -466,7 +466,7 @@ describe("/merge (confirming a Merge on the Settings connect-LINE path)", () => 
 
     const list = await screen.findByRole("list", { name: "已連結的帳號" });
     await user.click(within(accountRow(list, "LINE")).getByRole("button", { name: "連接" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "確認合併帳號" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "合併小芽帳號" })).toBeVisible();
 
     const release = api.holdResponses("POST /api/v1/auth/merge/confirm");
     await user.click(screen.getByRole("button", { name: "合併帳號" }));

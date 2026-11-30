@@ -269,6 +269,53 @@
   box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.8);
 }
 
+/* Merge screen: three chevrons stream upward, turning from the bottom card's orange to the top
+   card's green, the bottom User flowing into the top one. Each runs
+the same path, a third of a cycle apart, so there is always one entering, one passing, one leaving. */
+@keyframes merge-flow {
+  0% {
+    opacity: 0;
+    color: var(--color-terracotta);
+    transform: translateY(80%);
+  }
+  30%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    color: var(--color-sprout-500);
+    transform: translateY(-80%);
+  }
+}
+.merge-flow {
+  position: relative;
+  display: block;
+  width: 1.5rem;
+  height: 2.5rem;
+}
+.merge-flow > svg {
+  position: absolute;
+  inset: calc(50% - 0.75rem) 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  animation: merge-flow 1800ms linear infinite;
+}
+.merge-flow > svg:nth-child(2) {
+  animation-delay: -600ms;
+}
+.merge-flow > svg:nth-child(3) {
+  animation-delay: -1200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .merge-flow > svg {
+    animation: none;
+  }
+  .merge-flow > svg:not(:first-child) {
+    display: none;
+  }
+}
+
 /* First-run empty state bloom and single sprout wave. */
 @keyframes empty-bloom {
   from {

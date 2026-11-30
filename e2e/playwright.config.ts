@@ -32,6 +32,17 @@ export default defineConfig({
       },
     },
     {
+      // Same merge flow on a phone viewport with touch; Pixel 7 keeps it on the installed Chromium.
+      name: "mobile",
+      testMatch: "**/merge.spec.ts",
+      use: {
+        ...devices["Pixel 7"],
+        launchOptions: {
+          args: ["--no-sandbox", "--disable-setuid-sandbox"],
+        },
+      },
+    },
+    {
       name: "api",
       testMatch: "**/prod-config.spec.ts",
     },

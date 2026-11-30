@@ -78,6 +78,7 @@ test.describe("User Merge on Link code path E2E (#227)", () => {
       ...(baseURL ? { baseURL } : {}),
     });
     const outsidePage = await outsideContext.newPage();
+    expect(outsidePage.viewportSize()).toEqual(test.info().project.use.viewport ?? null);
     await outsidePage.route("https://accounts.google.com/o/oauth2/v2/auth**", async (route) => {
       const authUrl = new URL(route.request().url());
       const state = authUrl.searchParams.get("state") ?? "";
@@ -100,15 +101,19 @@ test.describe("User Merge on Link code path E2E (#227)", () => {
     await outsidePage.goto(`/link?code=${encodeURIComponent(code)}`);
 
     // 4. Lands on Merge confirmation screen, ticks "both are me", confirms, and lands in Settings.
-    await expect(outsidePage.getByRole("heading", { level: 1, name: "確認合併帳號" })).toBeVisible({
+    await expect(outsidePage.getByRole("heading", { level: 1, name: "合併小芽帳號" })).toBeVisible({
       timeout: 15_000,
     });
     await expect(outsidePage.getByText("LINE吃飯群")).toBeVisible();
     await expect(outsidePage.getByText("Google旅遊群")).toBeVisible();
+    await outsidePage.screenshot({
+      path: test.info().outputPath("merge-confirm.png"),
+      fullPage: true,
+    });
 
     const mergeButton = outsidePage.getByRole("button", { name: "合併帳號" });
     await expect(mergeButton).toBeDisabled();
-    await outsidePage.getByRole("checkbox", { name: "這兩個帳號都是我本人" }).check();
+    await outsidePage.getByRole("checkbox", { name: "兩個都是我" }).check();
     await expect(mergeButton).toBeEnabled();
     await mergeButton.click();
 
