@@ -426,9 +426,11 @@ describe("coupondm Offers cron through the public route", () => {
     expect(errSpy).toHaveBeenCalledTimes(1);
     const afterFailure = await readOffers();
     expect(afterFailure.items.map((item) => item.id)).toEqual(["502", "501"]);
+    // Tracked 501 preserves known true isBogo even when 買一送一 feed fails and tracked feed omits 680788733.
+    expect(afterFailure.items.find((item) => item.id === "501")?.isBogo).toBe(true);
   });
 
-  it("handles hostile image URLs, out-of-range HTML entities, full emoji/Unicode Latin, inverted dates, and failed-brand BOGO overlap", async () => {
+  it("validates image URLs, decodes/strips keycaps & invalid HTML entities, enforces New-Year-only date rollover, caps Cache-Control at Taipei midnight, and preserves failed-brand BOGO overlap", async () => {
     // Seed an existing 7-Eleven row with its tracked brand and category.
     stubCoupondm((categoryId) =>
       categoryId === 680787152
@@ -444,7 +446,7 @@ describe("coupondm Offers cron through the public route", () => {
     );
     await runScheduled(OFFERS_CRON, env, clock.now);
 
-    // Next run: 7-Eleven fails 500 while 買一送一 returns existing 601 AND a new FamilyMart post 602.
+    // Next run: 7-Eleven fails 500 while 買一送一 returns existing 601, keycap + Latin post 602, rollover 606, direct coupondm URL 607, and rejected items.
     clock.now += 3_600_000;
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     stubCoupondm((categoryId) => {
@@ -461,7 +463,7 @@ describe("coupondm Offers cron through the public route", () => {
             id: 602,
             date: "2026-11-30T09:00:00",
             title: {
-              rendered: "全家》買café👍🏽🇹🇼👨‍👩‍👧‍👦優惠&#9999999;&#55296;&#x110000;【2026/12/4 止】",
+              rendered: "全家》1️⃣買café👍🏽🇹🇼👨‍👩‍👧‍👦第2杯優惠&#9999999;&#55296;&#x110000;【2026/12/4 止】",
             },
             categories: [680787160, 680788733],
             jetpack_featured_media_url:
@@ -476,7 +478,7 @@ describe("coupondm Offers cron through the public route", () => {
           {
             id: 604,
             date: "2026-11-30T09:00:00",
-            title: { rendered: "星巴克》同月倒置區間【2026/11/30-11/20】" },
+            title: { rendered: "星巴克》非跨年倒置區間【2026/4/15-3/20】" },
             categories: [680787298, 680788733],
           },
           {
@@ -485,19 +487,76 @@ describe("coupondm Offers cron through the public route", () => {
             title: { rendered: "星巴克》跨年倒置區間【2026/12/10-2026/12/01】" },
             categories: [680787298, 680788733],
           },
+          {
+            id: 606,
+            date: "2026-11-30T08:00:00",
+            title: { rendered: "星巴克》年底跨新年檔期【2026/11/30-1/5】" },
+            categories: [680787298, 680788733],
+            jetpack_featured_media_url:
+              "https://i3.wp.com/coupondm.com/wp-content/uploads/2026/11/newyear.jpg",
+          },
+          {
+            id: 607,
+            date: "2026-11-30T07:00:00",
+            title: { rendered: "好市多》直接圖床網址【2026/12/5 止】" },
+            categories: [680787174, 680788733],
+            jetpack_featured_media_url:
+              "https://coupondm.com/wp-content/uploads/2026/11/direct.jpg",
+          },
+          {
+            id: 608,
+            date: "2026-11-30T06:00:00",
+            title: { rendered: "好市多》拒絕遍歷圖床【2026/12/5 止】" },
+            categories: [680787174, 680788733],
+            jetpack_featured_media_url:
+              "https://i0.wp.com/coupondm.com/wp-content/uploads/../../other/bad.jpg",
+          },
         ];
       }
       return [];
     });
 
     await runScheduled(OFFERS_CRON, env, clock.now);
-    const after = await readOffers();
+    // 23:58:00 Asia/Taipei on 2026-11-30 (= 15:58:00Z): Cache-Control caps at 120 seconds until midnight.
+    clock.now = Date.parse("2026-11-30T15:58:00.000Z");
+    const { body: after, cacheControl } = await readOffersWithHeaders();
+    expect(cacheControl).toBe("public, max-age=120");
     expect(after.items).toEqual([
+      {
+        id: "608",
+        brand: "costco",
+        category: "hypermarket",
+        title: "拒絕遍歷圖床",
+        startDate: "2026-11-30",
+        endDate: "2026-12-05",
+        isBogo: true,
+        imageUrl: "",
+      },
+      {
+        id: "607",
+        brand: "costco",
+        category: "hypermarket",
+        title: "直接圖床網址",
+        startDate: "2026-11-30",
+        endDate: "2026-12-05",
+        isBogo: true,
+        imageUrl: "https://coupondm.com/wp-content/uploads/2026/11/direct.jpg",
+      },
+      {
+        id: "606",
+        brand: "starbucks",
+        category: "cafe",
+        title: "年底跨新年檔期",
+        startDate: "2026-11-30",
+        endDate: "2027-01-05",
+        isBogo: true,
+        imageUrl: "https://i3.wp.com/coupondm.com/wp-content/uploads/2026/11/newyear.jpg",
+      },
       {
         id: "602",
         brand: "familymart",
         category: "convenience",
-        title: "買 café 優惠",
+        title: "買 café 第2杯優惠",
         startDate: "2026-11-30",
         endDate: "2026-12-04",
         isBogo: true,

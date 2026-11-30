@@ -64,7 +64,7 @@ export function LandingPage() {
             <h1 className="text-[27px] leading-[1.25] font-black text-balance tracking-tight text-slate-900 sm:text-4xl md:text-5xl lg:text-[3.5rem]">
               {t("landing.title")}
             </h1>
-            <div className="mt-6 inline-flex max-w-full flex-nowrap items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white/85 px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-700 shadow-2xs sm:gap-2.5 sm:px-4 sm:py-2.5 sm:text-sm">
+            <div className="mt-6 inline-flex max-w-full flex-nowrap items-center gap-1 rounded-2xl border border-slate-200/80 bg-white/85 px-2.5 py-2 text-[11px] font-semibold whitespace-nowrap text-slate-700 shadow-2xs sm:gap-2.5 sm:px-4 sm:py-2.5 sm:text-sm">
               <span className="inline-flex items-center gap-1">
                 <PlaneTakeoff aria-hidden="true" className="size-3.5 text-sprout-600 sm:size-4" />
                 <span>{t("landing.step1")}</span>
@@ -84,20 +84,20 @@ export function LandingPage() {
                 <span>{t("landing.step3")}</span>
               </span>
             </div>
-            <div className="mt-8 flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="mt-8 flex flex-nowrap items-center gap-2 sm:gap-3">
               <Link
                 to="/flights"
-                className="press-pill inline-flex items-center gap-2 rounded-full bg-sprout-500 px-5 py-3 text-sm font-bold whitespace-nowrap text-white shadow-md shadow-sprout-500/20 transition-colors hover:bg-sprout-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:gap-2.5 sm:px-6 sm:py-3.5"
+                className="press-pill inline-flex min-h-11 items-center gap-1.5 rounded-full bg-sprout-500 px-3.5 py-2.5 text-[13px] font-bold whitespace-nowrap text-white shadow-md shadow-sprout-500/20 transition-colors hover:bg-sprout-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
               >
-                <PlaneTakeoff aria-hidden="true" className="size-4" />
+                <PlaneTakeoff aria-hidden="true" className="size-4 shrink-0" />
                 <span>{t("landing.exploreFlights")}</span>
-                <ArrowRight aria-hidden="true" className="size-4" />
+                <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
               </Link>
               <Link
                 to="/offers"
-                className="press-pill inline-flex items-center gap-2 rounded-full border border-sprout-500 bg-white/90 px-5 py-3 text-sm font-bold whitespace-nowrap text-sprout-700 transition-colors hover:bg-sprout-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:px-6 sm:py-3.5"
+                className="press-pill inline-flex min-h-11 items-center gap-1.5 rounded-full border border-sprout-500 bg-white/90 px-3.5 py-2.5 text-[13px] font-bold whitespace-nowrap text-sprout-700 transition-colors hover:bg-sprout-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green sm:gap-2 sm:px-6 sm:py-3.5 sm:text-sm"
               >
-                <Tag aria-hidden="true" className="size-4" />
+                <Tag aria-hidden="true" className="size-4 shrink-0" />
                 <span>{t("landing.exploreOffers")}</span>
               </Link>
             </div>

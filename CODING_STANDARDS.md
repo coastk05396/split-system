@@ -12,7 +12,7 @@ Read during code review. Anything a linter or the type checker can catch lives i
 
 ## Data and money
 
-- A Group's Members, Expenses and Settlements change only through its Group ledger, and the D1 copies of them (Group directory, Member summary, Personal spending, Invites) are written only by the ledger's projection, never directly (ADR 0005). Users, Identities and Sessions are the Worker's. A Group reservation is taken and released by the Worker around a join or create, and settled by the ledger once the seat exists.
+- A Group's Members, Expenses and Settlements change only through its Group ledger, and the D1 copies of them (Group directory, Member summary, Invites) are written only by the ledger's projection, never directly (ADR 0005). The former Personal spending projection was retired with the Offers change (ADR 0019), with its legacy `personal_spending` D1 table retained until a follow-up migration drops it. Users, Identities and Sessions are the Worker's. A Group reservation is taken and released by the Worker around a join or create, and settled by the ledger once the seat exists.
 - Money is integer minor units end to end, and no Balance or total appears on screen before the server has answered (ADR 0004). A saving row may show the amount that was typed, and recording or undoing a Settlement moves its two Balances at once, because that figure is exact.
 
 ## API and errors

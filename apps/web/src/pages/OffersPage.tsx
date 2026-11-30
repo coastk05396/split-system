@@ -81,7 +81,7 @@ export function OffersPage() {
         <div
           role="group"
           aria-label={t("offers.filterLabel")}
-          className="grid grid-cols-[1.3fr_1fr_1fr] gap-1.5 md:flex md:flex-wrap md:items-center md:gap-2"
+          className="grid grid-cols-2 gap-1.5 min-[380px]:grid-cols-[1.3fr_1fr_1fr] md:flex md:flex-wrap md:items-center md:gap-2"
         >
           {CATEGORY_FILTERS.map((key) => {
             const active = filter === key;

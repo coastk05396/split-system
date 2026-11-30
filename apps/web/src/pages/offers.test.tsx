@@ -1,5 +1,5 @@
 import type { OfferItem } from "@split/shared";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
@@ -161,13 +161,17 @@ describe("public offers board (/offers)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(tile).toHaveFocus();
 
-    // Open again and close via phone back gesture (popstate) -> stays on /offers and returns focus
+    // Open again and close via real history back traversal -> stays on /offers and returns focus
     await user.click(tile);
     expect(await screen.findByRole("dialog", { name: "大杯拿鐵買一送一" })).toBeVisible();
+    expect(window.history.state).toMatchObject({ offerDialog: "1" });
     act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.history.back();
     });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect((window.history.state as { offerDialog?: string } | null)?.offerDialog).toBeUndefined();
     expect(view.router.state.location.pathname).toBe("/offers");
     expect(tile).toHaveFocus();
 
@@ -324,25 +328,68 @@ describe("public offers board (/offers)", () => {
     expect(screen.queryByRole("button", { name: /會員護照特價/ })).toBeNull();
   });
 
-  it("falls back to BrandChip when an Offer carries an untrusted imageUrl", async () => {
+  it("sanitizes untrusted imageUrls across schemes, hosts, paths, userinfo, and ports while keeping allowed coupondm uploads", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/offers" }).api.offers = {
       date: "2026-11-30",
       updatedAt: "2026-11-29T22:00:00.000Z",
       items: [
-        offer("evil", {
-          title: "惡意網址測試",
+        offer("evil-host", {
+          title: "惡意網域測試",
           imageUrl: "https://evil.example/coupondm.com/wp-content/uploads/a.jpg",
+        }),
+        offer("evil-cdn", {
+          title: "未信任圖床節點",
+          imageUrl: "https://i4.wp.com/coupondm.com/wp-content/uploads/a.jpg",
+        }),
+        offer("evil-scheme", {
+          title: "非加密協定",
+          imageUrl: "http://coupondm.com/wp-content/uploads/a.jpg",
+        }),
+        offer("evil-auth", {
+          title: "含帳密圖床",
+          imageUrl: "https://user:pass@coupondm.com/wp-content/uploads/a.jpg",
+        }),
+        offer("evil-port", {
+          title: "非標準埠",
+          imageUrl: "https://coupondm.com:8443/wp-content/uploads/a.jpg",
+        }),
+        offer("evil-js", {
+          title: "偽協定測試",
+          imageUrl: "javascript:alert(1)",
+        }),
+        offer("valid-direct", {
+          title: "官方正圖床",
+          imageUrl: "https://coupondm.com/wp-content/uploads/2026/11/ok.jpg",
         }),
       ],
     };
 
-    const tile = await screen.findByRole("button", { name: /惡意網址測試/ });
-    expect(tile.querySelector("img")).toBeNull();
-    expect(tile.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+    const rejectedTitles = [
+      "惡意網域測試",
+      "未信任圖床節點",
+      "非加密協定",
+      "含帳密圖床",
+      "非標準埠",
+      "偽協定測試",
+    ];
+    for (const title of rejectedTitles) {
+      const badTile = await screen.findByRole("button", { name: new RegExp(title) });
+      expect(badTile.querySelector("img")).toBeNull();
+      expect(badTile.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+    }
 
-    await user.click(tile);
-    const dialog = await screen.findByRole("dialog", { name: "惡意網址測試" });
+    const goodTile = screen.getByRole("button", { name: /官方正圖床/ });
+    const goodImg = goodTile.querySelector("img");
+    expect(goodImg).not.toBeNull();
+    const goodUrl = new URL(goodImg?.getAttribute("src") ?? "");
+    expect(goodUrl.origin).toBe("https://coupondm.com");
+    expect(goodUrl.pathname).toBe("/wp-content/uploads/2026/11/ok.jpg");
+    expect(goodUrl.searchParams.get("w")).toBe("440");
+
+    const evilTile = screen.getByRole("button", { name: /惡意網域測試/ });
+    await user.click(evilTile);
+    const dialog = await screen.findByRole("dialog", { name: "惡意網域測試" });
     expect(dialog.querySelector("img")).toBeNull();
   });
 });

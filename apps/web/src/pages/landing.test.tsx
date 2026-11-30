@@ -150,6 +150,11 @@ describe("public landing route", () => {
         name: "Find flights, snag daily offers, split trips easily.",
       }),
     ).toBeVisible();
+    expect(screen.getByText("Flights").closest("div")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("link", { name: /See flights/ }).parentElement).toHaveClass(
+      "flex-nowrap",
+    );
+    expect(screen.getByRole("link", { name: /See offers/ })).toHaveAttribute("href", "/offers");
     expect(screen.getByText("Sprout")).toBeVisible();
     expect(await screen.findByText("Sample fares. Live deals arrive daily at 8 AM.")).toBeVisible();
   });

@@ -56,7 +56,9 @@ export async function refreshOffers(
             title: sql`CASE WHEN ${offers.category} != '' AND ${offers.brand} IN (SELECT value FROM json_each(${failedBrandsJson})) THEN ${offers.title} ELSE excluded.title END`,
             startDate: sql`excluded.start_date`,
             endDate: sql`excluded.end_date`,
-            isBogo: sql`excluded.is_bogo`,
+            isBogo: collected.bogoSucceeded
+              ? sql`excluded.is_bogo`
+              : sql`MAX(${offers.isBogo}, excluded.is_bogo)`,
             imageUrl: sql`excluded.image_url`,
             runDate: sql`excluded.run_date`,
           },

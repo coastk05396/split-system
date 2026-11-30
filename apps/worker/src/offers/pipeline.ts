@@ -109,7 +109,11 @@ export function parseOfferDates(
     const endMonth = Number(range[5]);
     const endDay = Number(range[6]);
     const endYear =
-      range[4] !== undefined ? Number(range[4]) : endMonth < startMonth ? startYear + 1 : startYear;
+      range[4] !== undefined
+        ? Number(range[4])
+        : startMonth >= 11 && endMonth <= 2
+          ? startYear + 1
+          : startYear;
     const startDate = toIsoDate(startYear, startMonth, startDay);
     const endDate = toIsoDate(endYear, endMonth, endDay);
     if (startDate === null || endDate === null || startDate > endDate) return null;
@@ -153,7 +157,7 @@ function stripBrandAliases(text: string, aliases: readonly string[]): string {
 }
 
 const EMOJI_SEQUENCE_RE =
-  /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200D|\uFE0F)+/gu;
+  /(?:[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200D|\uFE0F|\u20E3)+/gu;
 
 /**
  * Cleans an Offer title by fixed rules (ADR 0019), never rewriting copy:
