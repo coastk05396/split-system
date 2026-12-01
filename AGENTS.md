@@ -8,7 +8,7 @@
 - Never push to `main` without the user's approval: a push to `main` deploys production.
 - One piece of work, one pull request: combine parallel or stacked branches on one branch.
 - Record user-visible behaviour and rules in `docs/SPEC.md` in the same change.
-- Another agent reviews in a fresh context against `origin/main`, `docs/SPEC.md` and `CODING_STANDARDS.md`, read-only (no file edits, no git writes); it runs `pnpm typecheck` and the changed packages' tests and reports a failure as a finding. The author fixes findings and never signs off on their own change.
+- Another agent reviews in a fresh context against `origin/main`, `docs/SPEC.md` and `CODING_STANDARDS.md`, read-only (no file edits, no git writes); it runs the CI suite (`.github/workflows/ci.yml`), including `pnpm e2e`, and reports a failure as a finding. The author fixes findings and never signs off on their own change.
 
 ## Agent skills
 
