@@ -8,6 +8,7 @@ The Daily Flights board came from a 48-hour Travelpayouts cache with thin Taiwan
 
 > Amended by ADR 0014: decision 2 (the query plan), decision 4 (keys: three role keys replace `SERPAPI_KEYS`), decision 5 (a `TSA` fare is admitted only as a real deal) and decision 7 (Baseline refresh on its own key; no static Baseline tier for the board).
 > Amended by [ADR 0018](0018-typical-low-deal-signal-and-holiday-free-baselines.md): decision 7 (Baselines read on holiday-free probe dates) and decision 8 (Deal Signal compares against `typicalLowTwd` with a 30% `steal` tier and no footnote).
+> Amended by [ADR 0020](0020-deal-gated-midpoint-signal-and-rolling-72h-board.md): decision 3 (72h rolling retention with immediate re-scan eviction replaces daily whole-board wipes), decision 5 (deal-only admission gate requires `priceTwd < typicalLowTwd` and ≥15% below midpoint) and decision 8 (midpoint Deal Signal with 40% `steal` tier).
 
 ## Decision
 
