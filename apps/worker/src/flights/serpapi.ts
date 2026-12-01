@@ -1,4 +1,4 @@
-import { getDestinationMeta, parseExploreAirlines, type FlightOrigin } from "@split/shared/flights";
+import { parseExploreAirlines, type FlightOrigin } from "@split/shared/flights";
 import { z } from "zod";
 import type { FlightCandidate, FlightSource } from "./pipeline.js";
 
@@ -43,69 +43,120 @@ const ROLE_KEY_VARIABLE: Record<SerpApiRole, keyof SerpApiKeys> = {
 };
 
 /**
- * One `google_travel_explore` request: where from, which continent, and optionally one calendar month (1-12).
+ * One `google_travel_explore` request: where from, which continent, optionally one calendar month (1-12),
+ * and optionally a trip duration preset (1 = weekend/short trip, 2 = 1 week, 3 = 2 weeks).
  */
 export interface ExploreQuery {
   origin: FlightOrigin;
   arrivalAreaId?: string;
   month?: number;
+  travelDuration?: 1 | 2 | 3;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Next 5 calendar months (1-12) inside Explore's window in chronological order, never the current month. */
+function upcomingMonths(digestDate: string): [number, number, number, number, number] {
+  const [year, month] = digestDate.split("-").map(Number) as [number, number];
+  // Date.UTC's month is 0-based, so `month + i` is i+1 months ahead.
+  return Array.from({ length: MONTH_POOL_SIZE }, (_, i) => {
+    return new Date(Date.UTC(year, month + i, 1)).getUTCMonth() + 1;
+  }) as [number, number, number, number, number];
+}
+
+/** Deterministic 3-day rotation slot (`0 | 1 | 2`) for chronological month sweeping (ADR 0020). */
+function rotationSlot(digestDate: string): 0 | 1 | 2 {
+  const epochDay = Math.floor(Date.parse(`${digestDate}T00:00:00Z`) / DAY_MS);
+  return (((epochDay % 3) + 3) % 3) as 0 | 1 | 2;
 }
 
 /**
- * Europe, North America, Oceania, the Middle East and Canada are paid for by the long-haul key (the
- * long2 key's queries name their role); everything else by the short-haul one.
+ * Builds today's 24-query Explore plan (8 per role: `short`, `long`, `long2`, ADR 0020):
+ * sweeps the next 5 calendar months chronologically nearest-to-farthest across 3 days, mixes in
+ * `travel_duration=1` short trips, and uses `long2`'s 3 freed slots to boost Japan and KHH.
  */
-const LONG_HAUL_AREAS: ReadonlySet<string> = new Set([
-  EUROPE,
-  NORTH_AMERICA,
-  OCEANIA,
-  MIDDLE_EAST,
-  CANADA,
-]);
-const exploreRole = (query: ExploreQuery): SerpApiRole =>
-  query.arrivalAreaId !== undefined && LONG_HAUL_AREAS.has(query.arrivalAreaId) ? "long" : "short";
-
-/**
- * The daily Explore queries whose answers do not depend on another (ADR 0013, 0014, 0016): Asia from
- * `TPE` and `KHH`, Japan from `TPE` and `KHH`, South Korea from `KHH` (short-haul key, 5 of its 8), and
- * Europe, North America, Oceania, the Middle East and Canada from `TPE` (long-haul key, 5 of its 8).
- * Songshan (`TSA`) is never queried. The month-scoped queries follow, once their paired answer is in.
- */
-const BASE_QUERIES: readonly ExploreQuery[] = [
-  { origin: "TPE" },
-  { origin: "KHH" },
-  { origin: "TPE", arrivalAreaId: JAPAN },
-  { origin: "KHH", arrivalAreaId: JAPAN },
-  { origin: "KHH", arrivalAreaId: SOUTH_KOREA },
-  { origin: "TPE", arrivalAreaId: EUROPE },
-  { origin: "TPE", arrivalAreaId: NORTH_AMERICA },
-  { origin: "TPE", arrivalAreaId: OCEANIA },
-  { origin: "TPE", arrivalAreaId: MIDDLE_EAST },
-  { origin: "TPE", arrivalAreaId: CANADA },
-];
-
-/**
- * The upcoming calendar months (1-12) inside Explore's window, never the current one, ordered by how few
- * cities `fares` prices in each (ADR 0016, decision 6); a tie keeps the earlier month. A failed or empty
- * answer counts 0 everywhere, so the earliest months come first.
- */
-function monthsByFewestCities(
-  fares: readonly FlightCandidate[],
+function buildDailyExplorePlan(
   digestDate: string,
-): [number, number, ...number[]] {
-  const [year, month] = digestDate.split("-").map(Number) as [number, number];
-  // `YYYY-MM` of next month onwards (Date.UTC's month is 0-based, so `month + i` is i+1 months ahead).
-  const upcoming = Array.from({ length: MONTH_POOL_SIZE }, (_, i) =>
-    new Date(Date.UTC(year, month + i, 1)).toISOString().slice(0, 7),
+): Array<{ role: SerpApiRole; query: ExploreQuery }> {
+  const [m1, m2, m3, m4, m5] = upcomingMonths(digestDate);
+  const slot = rotationSlot(digestDate);
+  const tag = (role: SerpApiRole, queries: ExploreQuery[]) =>
+    queries.map((query) => ({ role, query }));
+
+  const shortFixed: ExploreQuery[] = [
+    { origin: "TPE" },
+    { origin: "KHH" },
+    { origin: "TPE", arrivalAreaId: JAPAN },
+    { origin: "KHH", arrivalAreaId: JAPAN },
+    { origin: "KHH", arrivalAreaId: SOUTH_KOREA },
+  ];
+  const shortRotating: readonly [ExploreQuery[], ExploreQuery[], ExploreQuery[]] = [
+    [
+      { origin: "TPE", month: m1 },
+      { origin: "TPE", month: m2 },
+      { origin: "TPE", arrivalAreaId: SOUTH_KOREA, month: m1 },
+    ],
+    [
+      { origin: "TPE", month: m3 },
+      { origin: "TPE", month: m4 },
+      { origin: "TPE", arrivalAreaId: SOUTH_KOREA, month: m2 },
+    ],
+    [
+      { origin: "TPE", month: m5 },
+      { origin: "TPE", arrivalAreaId: SOUTH_KOREA, month: m3 },
+      { origin: "TPE", travelDuration: 1 },
+    ],
+  ];
+
+  const longFixed: ExploreQuery[] = [EUROPE, NORTH_AMERICA, OCEANIA, MIDDLE_EAST, CANADA].map(
+    (arrivalAreaId) => ({ origin: "TPE", arrivalAreaId }),
   );
-  const cities = new Map(upcoming.map((ym) => [ym, new Set<string>()]));
-  for (const fare of fares) {
-    cities.get(fare.outDate.slice(0, 7))?.add(getDestinationMeta(fare.dest)?.cityCode ?? fare.dest);
-  }
-  // `sort` is stable: equal counts keep `upcoming`'s chronological order.
-  return upcoming
-    .sort((a, b) => (cities.get(a)?.size ?? 0) - (cities.get(b)?.size ?? 0))
-    .map((ym) => Number(ym.slice(5, 7))) as [number, number, ...number[]]; // MONTH_POOL_SIZE >= 2
+  const longMonthFor = (m: number): ExploreQuery[] =>
+    [EUROPE, NORTH_AMERICA, OCEANIA].map((arrivalAreaId) => ({
+      origin: "TPE",
+      arrivalAreaId,
+      month: m,
+    }));
+  const longRotating: readonly [ExploreQuery[], ExploreQuery[], ExploreQuery[]] = [
+    longMonthFor(m1),
+    longMonthFor(m3),
+    longMonthFor(m5),
+  ];
+
+  const long2Slots: readonly [ExploreQuery[], ExploreQuery[], ExploreQuery[]] = [
+    [
+      ...longMonthFor(m2),
+      { origin: "TPE", arrivalAreaId: MIDDLE_EAST, month: m1 },
+      { origin: "TPE", arrivalAreaId: CANADA, month: m1 },
+      { origin: "TPE", arrivalAreaId: JAPAN, month: m1 },
+      { origin: "TPE", arrivalAreaId: JAPAN, month: m2 },
+      { origin: "KHH", month: m1 },
+    ],
+    [
+      ...longMonthFor(m4),
+      { origin: "TPE", arrivalAreaId: MIDDLE_EAST, month: m2 },
+      { origin: "TPE", arrivalAreaId: MIDDLE_EAST, month: m3 },
+      { origin: "TPE", arrivalAreaId: JAPAN, month: m3 },
+      { origin: "TPE", arrivalAreaId: JAPAN, month: m4 },
+      { origin: "KHH", month: m2 },
+    ],
+    [
+      { origin: "TPE", arrivalAreaId: CANADA, month: m2 },
+      { origin: "TPE", arrivalAreaId: CANADA, month: m3 },
+      { origin: "TPE", arrivalAreaId: CANADA, month: m4 },
+      { origin: "TPE", arrivalAreaId: MIDDLE_EAST, month: m4 },
+      { origin: "TPE", arrivalAreaId: MIDDLE_EAST, month: m5 },
+      { origin: "TPE", arrivalAreaId: JAPAN, month: m5 },
+      { origin: "KHH", month: m3 },
+      { origin: "TPE", arrivalAreaId: JAPAN, travelDuration: 1 },
+    ],
+  ];
+
+  return [
+    ...tag("short", [...shortFixed, ...shortRotating[slot]]),
+    ...tag("long", [...longFixed, ...longRotating[slot]]),
+    ...tag("long2", long2Slots[slot]),
+  ];
 }
 
 const exploreDestinationSchema = z.object({
@@ -192,8 +243,8 @@ export type SerpApiClient = ReturnType<typeof createSerpApiClient>;
 /**
  * Production source backed by SerpApi `google_travel_explore` (ADR 0013, 0014, 0016, 0020). Short-haul
  * queries use the short key; Europe, North America, Oceania, the Middle East and Canada the long key,
- * with the long2 key paying for the second long-haul month queries. Queries run one after another (a
- * month-scoped one waits for its paired answer); a failed query, or one whose role is skipped, is left out.
+ * with the long2 key boosting both remaining long-haul months and short-haul Japan/KHH queries. Queries
+ * run one after another; a failed query, or one whose role is skipped, is left out.
  */
 export function serpApiFlightSource(
   env: SerpApiKeys,
@@ -211,11 +262,7 @@ export function serpApiFlightSource(
       const client = createSerpApiClient(env, upstreamFetch);
       const candidates: FlightCandidate[] = [];
 
-      // One Explore query; its fares join `candidates`. `null` when it failed or its role is skipped.
-      const run = async (
-        query: ExploreQuery,
-        role: SerpApiRole = exploreRole(query),
-      ): Promise<FlightCandidate[] | null> => {
+      for (const { role, query } of buildDailyExplorePlan(digestDate)) {
         const parsed = exploreResponseSchema.safeParse(
           await client.get(role, {
             engine: "google_travel_explore",
@@ -225,19 +272,21 @@ export function serpApiFlightSource(
             // Explore answers `stops` with `month` with empty results (probed 2026-11-26), so a month
             // query relies on admission's 3-stop guard; else at most 2 stops (ADR 0016).
             ...(query.month === undefined ? { stops: "3" } : { month: String(query.month) }),
+            ...(query.travelDuration === undefined
+              ? {}
+              : { travel_duration: String(query.travelDuration) }),
             currency: "TWD",
             hl: "en",
             gl: "tw",
           }),
         );
-        if (!parsed.success) return null;
+        if (!parsed.success) continue;
         answered += 1;
-        const fares: FlightCandidate[] = [];
         for (const raw of parsed.data.destinations ?? []) {
           const row = exploreDestinationSchema.safeParse(raw);
           const dest = row.success ? row.data.destination_airport?.code.toUpperCase() : undefined;
           if (!row.success || dest === undefined) continue;
-          fares.push({
+          candidates.push({
             id: `${digestDate}-${query.origin}-${dest}-${row.data.start_date}`.toLowerCase(),
             origin: query.origin,
             dest,
@@ -248,38 +297,8 @@ export function serpApiFlightSource(
             transfers: row.data.number_of_stops ?? 0,
           });
         }
-        candidates.push(...fares);
-        return fares;
-      };
+      }
 
-      const answers = new Map<string, FlightCandidate[] | null>();
-      for (const query of BASE_QUERIES) {
-        answers.set(`${query.origin}|${query.arrivalAreaId ?? ""}`, await run(query));
-      }
-      // Each month query takes the months its paired unscoped answer covered least, and runs even when
-      // that answer failed. TPE Korea reads the KHH Korea answer.
-      const monthsOf = (key: string) => monthsByFewestCities(answers.get(key) ?? [], digestDate);
-      const [asiaA, asiaB] = monthsOf("TPE|");
-      await run({ origin: "TPE", month: asiaA });
-      await run({ origin: "TPE", month: asiaB });
-      await run({
-        origin: "TPE",
-        arrivalAreaId: SOUTH_KOREA,
-        month: monthsOf(`KHH|${SOUTH_KOREA}`)[0],
-      });
-      // Long-haul: month 1 on the long key; month 2, and both Middle East months, on the long2 key.
-      const longMonths = [EUROPE, NORTH_AMERICA, OCEANIA].map(
-        (area) => [area, monthsOf(`TPE|${area}`)] as const,
-      );
-      for (const [area, [month1]] of longMonths) {
-        await run({ origin: "TPE", arrivalAreaId: area, month: month1 });
-      }
-      for (const [area, [, month2]] of longMonths) {
-        await run({ origin: "TPE", arrivalAreaId: area, month: month2 }, "long2");
-      }
-      for (const month of monthsOf(`TPE|${MIDDLE_EAST}`).slice(0, 2)) {
-        await run({ origin: "TPE", arrivalAreaId: MIDDLE_EAST, month }, "long2");
-      }
       upstreamCalls = client.calls();
       return candidates;
     },
