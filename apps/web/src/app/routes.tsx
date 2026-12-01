@@ -25,6 +25,9 @@ const LandingPage = lazy(() =>
 const FlightsPage = lazy(() =>
   import("../pages/FlightsPage.js").then((m) => ({ default: m.FlightsPage })),
 );
+const OffersPage = lazy(() =>
+  import("../pages/OffersPage.js").then((m) => ({ default: m.OffersPage })),
+);
 const SignInPage = lazy(() =>
   import("../pages/SignInPage.js").then((m) => ({ default: m.SignInPage })),
 );
@@ -138,6 +141,39 @@ function FlightsRoute() {
   );
 }
 
+function OffersRoute() {
+  const { state } = useAuth();
+  if (state.status === "loading") return <Splash />;
+  const content = (
+    <Suspense fallback={<Loading />}>
+      <OffersPage />
+    </Suspense>
+  );
+  if (state.status === "signedIn") {
+    return <AppShell>{content}</AppShell>;
+  }
+  return (
+    <div className="flex min-h-dvh flex-col bg-sprout-50">
+      <PublicHeader />
+      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-5 pt-3 md:px-10 md:pt-6">
+        {content}
+      </main>
+      <footer className="border-t border-sprout-900/10">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-6 text-xs text-ink-muted md:flex-row md:items-center md:justify-between md:px-10">
+          <span className="flex gap-4">
+            <Link to="/terms" className="hover:text-sprout-900">
+              {t("signIn.terms")}
+            </Link>
+            <Link to="/privacy" className="hover:text-sprout-900">
+              {t("signIn.privacy")}
+            </Link>
+          </span>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   return async () => ({ Component: (await load())[name] });
 }
@@ -149,6 +185,8 @@ export const routes: RouteObject[] = [
     ErrorBoundary: RouteError,
   },
   { path: "/flights", Component: FlightsRoute, ErrorBoundary: RouteError },
+  { path: "/offers", Component: OffersRoute, ErrorBoundary: RouteError },
+  { path: "/stats", loader: () => redirect("/offers") },
   { path: "/sign-in", Component: SignInRoute, ErrorBoundary: RouteError },
   // Opened in the phone's own browser from LINE, so it must work signed out.
   {
@@ -220,7 +258,6 @@ export const routes: RouteObject[] = [
       },
       { path: "join/:token", lazy: page(() => import("../pages/JoinPage.js"), "JoinPage") },
       { path: "new", lazy: page(() => import("../pages/NewEntryPage.js"), "NewEntryPage") },
-      { path: "stats", lazy: page(() => import("../pages/StatsPage.js"), "StatsPage") },
       { path: "settings", lazy: page(() => import("../pages/SettingsPage.js"), "SettingsPage") },
     ],
   },

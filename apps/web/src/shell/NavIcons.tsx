@@ -106,66 +106,6 @@ export function CuteGroupsIcon({
 }
 
 /**
- * Cute Stats Icon: Round-capped sprouting columns/bars with a tiny sprouting leaf.
- */
-export function CuteStatsIcon({
-  active = false,
-  strokeWidth = active ? 2.4 : 1.9,
-  className = "size-5",
-  ...props
-}: NavIconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      {...props}
-    >
-      {/* Bar 1 (Left - gentle low pill) */}
-      <rect
-        x="3.5"
-        y="12"
-        width="4.5"
-        height="8.5"
-        rx="2.25"
-        fill={active ? "currentColor" : "none"}
-        fillOpacity={active ? 0.22 : 0}
-      />
-      {/* Bar 2 (Middle - sprouting tall pill) */}
-      <rect
-        x="9.75"
-        y="5.5"
-        width="4.5"
-        height="15"
-        rx="2.25"
-        fill={active ? "currentColor" : "none"}
-        fillOpacity={active ? 0.32 : 0}
-      />
-      {/* Tiny sprout leaf blossoming from middle bar */}
-      <path
-        d="M12 5.5c.8-2.2 3-2.5 3.2-.8s-1.8 2.2-3.2.8z"
-        fill={active ? "currentColor" : "none"}
-        fillOpacity={active ? 0.5 : 0}
-      />
-      {/* Bar 3 (Right - medium pill) */}
-      <rect
-        x="16"
-        y="8.5"
-        width="4.5"
-        height="12"
-        rx="2.25"
-        fill={active ? "currentColor" : "none"}
-        fillOpacity={active ? 0.22 : 0}
-      />
-    </svg>
-  );
-}
-
-/**
  * Cute Settings Icon: 6-petal flower cog (daisy gear) with soft rounded curves.
  */
 export function CuteSettingsIcon({
@@ -205,7 +145,7 @@ export function CuteSettingsIcon({
 
 /**
  * Cute Flights Icon: Chubby rounded plane climbing upward-right with a soft takeoff trail.
- * Matches CuteHomeIcon / CuteStatsIcon / CuteSettingsIcon stroke weight and active tint.
+ * Matches CuteHomeIcon / CuteSettingsIcon stroke weight and active tint.
  */
 export function CuteFlightsIcon({
   active = false,
@@ -232,6 +172,42 @@ export function CuteFlightsIcon({
       />
       {/* Gentle curved contrail */}
       <path d="M3.5 20.2c2-.2 3.8-.8 5.4-1.8" strokeOpacity={active ? 0.9 : 0.7} />
+    </svg>
+  );
+}
+
+/**
+ * Cute Offers Icon: Rounded price/offer tag with a pinhole, matching the nav stroke and active tint.
+ */
+export function CuteOffersIcon({
+  active = false,
+  strokeWidth = active ? 2.4 : 1.9,
+  className = "size-5",
+  ...props
+}: NavIconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...props}
+    >
+      <path
+        d="M12.5 3.5H6.3A2.8 2.8 0 0 0 3.5 6.3v6.2a2.5 2.5 0 0 0 .73 1.77l6.5 6.5a2.5 2.5 0 0 0 3.54 0l6.5-6.5a2.5 2.5 0 0 0 0-3.54l-6.5-6.5A2.5 2.5 0 0 0 12.5 3.5z"
+        fill={active ? "currentColor" : "none"}
+        fillOpacity={active ? 0.24 : 0}
+      />
+      <circle
+        cx="8"
+        cy="8"
+        r="1.3"
+        fill={active ? "currentColor" : "none"}
+        fillOpacity={active ? 0.5 : 0}
+      />
     </svg>
   );
 }

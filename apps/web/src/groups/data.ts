@@ -33,14 +33,6 @@ export const tripKeys = {
   stopExpenses: (id: string) => ["groups", id, "stopExpenses"] as const,
 };
 
-export const statsKeys = {
-  all: ["stats"] as const,
-  spending: (userId: string | null, from: string, to: string) =>
-    ["stats", "spending", userId, from, to] as const,
-  expenses: (userId: string | null, month: string, category: string) =>
-    ["stats", "expenses", userId, month, category] as const,
-};
-
 /** Shared session transport for Group reads and writes, including routes called by path. */
 export function useGroupData() {
   const { session } = useAuth();
@@ -135,29 +127,6 @@ export async function readWithRev<T>(
   return (await res.json()) as T;
 }
 
-const statsRefreshTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
-
-export function cancelStatsInvalidation(client: QueryClient): void {
-  clearTimeout(statsRefreshTimers.get(client));
-  statsRefreshTimers.delete(client);
-}
-
-/**
- * Stats read a delayed D1 projection, so recheck after its usual catch-up window.
- * shortcut: delays over 3s need another refresh; use completion signals if frequent.
- */
-export function invalidateStats(client: QueryClient): Promise<void> {
-  cancelStatsInvalidation(client);
-  statsRefreshTimers.set(
-    client,
-    setTimeout(() => {
-      statsRefreshTimers.delete(client);
-      void client.invalidateQueries({ queryKey: statsKeys.all });
-    }, 3000),
-  );
-  return client.invalidateQueries({ queryKey: statsKeys.all });
-}
-
 /**
  * Handles a "sync needed" signal with rev N:
  * Refetches every active Group query whose recorded rev is below N, leaving the rest alone.
@@ -174,7 +143,7 @@ export async function handleGroupSignal(
     },
   });
 
-  const toFetch: Promise<unknown>[] = [invalidateStats(client)];
+  const toFetch: Promise<unknown>[] = [];
   for (const query of activeQueries) {
     const recordedRev = getQueryRev(client, query.queryKey);
     if (recordedRev === undefined || recordedRev < rev) {
@@ -185,10 +154,9 @@ export async function handleGroupSignal(
   await Promise.all(toFetch);
 }
 
-/** Re-reads a Group, the Home Group list and the delayed Personal spending projection. */
+/** Re-reads a Group and the Home Group list. */
 export async function refreshGroup(client: QueryClient, groupId: string): Promise<void> {
   await Promise.all([
-    invalidateStats(client),
     client.invalidateQueries({ queryKey: groupKeys.group(groupId) }),
     client.invalidateQueries({ queryKey: groupKeys.all, exact: true }),
   ]);

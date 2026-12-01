@@ -9,6 +9,7 @@ import { productionDeps } from "./deps.js";
 import type { Bindings } from "./env.js";
 import { refreshDailyFlights } from "./flights/daily.js";
 import { groupLedger } from "./ledger-client.js";
+import { refreshOffers, type OfferSource } from "./offers/daily.js";
 import { refreshRates } from "./rates/rates.js";
 import {
   groupReservations,
@@ -91,8 +92,24 @@ export async function purgeExpired(env: Bindings, now: number): Promise<void> {
 /** Daily account cleanup and ECB reference-rate refresh (00:30 Taipei / 16:30 UTC). */
 export const MAINTENANCE_CRON = "30 16 * * *";
 
+/** Daily Offers refresh (06:00 Taipei / 22:00 UTC). */
+export const OFFERS_CRON = "0 22 * * *";
+
 /** Daily Flights scan (08:00 Taipei / 00:00 UTC) so it gets the full subrequest budget. */
 export const FLIGHTS_CRON = "0 0 * * *";
+
+async function scheduledOffers(db: ReturnType<typeof createDb>, source: OfferSource, now: number) {
+  try {
+    await refreshOffers(db, source, now);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "offers_refresh_failed",
+        errorClass: error instanceof Error ? error.name : "UnknownError",
+      }),
+    );
+  }
+}
 
 async function scheduledDailyFlights(db: ReturnType<typeof createDb>, env: Bindings, now: number) {
   try {
@@ -120,6 +137,10 @@ export async function dailyMaintenance(env: Bindings, now: number): Promise<void
 
 /** Dispatches by Cron schedule so flight scanning never shares subrequests with cleanup/rates. */
 export async function runScheduled(cron: string, env: Bindings, now: number): Promise<void> {
+  if (cron === OFFERS_CRON) {
+    await scheduledOffers(createDb(env.DB), productionDeps.offerSource(), now);
+    return;
+  }
   if (cron === FLIGHTS_CRON) {
     await scheduledDailyFlights(createDb(env.DB), env, now);
     return;

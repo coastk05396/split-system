@@ -20,7 +20,6 @@ import {
 } from "../groups/cache-persistence.js";
 import { voidMutationsInFlight } from "./void-mutations.js";
 import { clearExpenseWrites } from "../expenses/writes.js";
-import { cancelStatsInvalidation } from "../groups/data.js";
 import type { LineSignIn } from "../platform/line.js";
 import { type ConfirmMergeResult, createSession, type Session } from "./session.js";
 
@@ -77,7 +76,6 @@ export function AuthProvider({
   const forgetUser = useCallback(
     (userId: string | null) => {
       clearExpenseWrites();
-      cancelStatsInvalidation(queryClient);
       stopPersistence.current?.();
       // Before clear(), which forgets the writes it should void.
       voidMutationsInFlight(queryClient);
@@ -97,13 +95,6 @@ export function AuthProvider({
         },
       }),
     [fetch, forgetUser],
-  );
-
-  useEffect(
-    () => () => {
-      cancelStatsInvalidation(queryClient);
-    },
-    [queryClient],
   );
 
   useEffect(() => {

@@ -142,12 +142,7 @@ function nextUniqueKey(usedKeys: Set<string>, baseKey: string, expenseId: string
   return candidate;
 }
 
-function mergeExpenses(
-  sql: SqlStorage,
-  keptId: string,
-  otherId: string,
-  reactivatedKept: boolean,
-): string[] {
+function mergeExpenses(sql: SqlStorage, keptId: string, otherId: string): void {
   const usedKeys = new Set(
     sql
       .exec<{ idempotency_key: string }>(
@@ -157,7 +152,6 @@ function mergeExpenses(
       .toArray()
       .map((r) => r.idempotency_key),
   );
-  const dirty: string[] = [];
   const rows = sql
     .exec<MergeExpenseRow>(
       "SELECT id, creator_member_id, idempotency_key, data, deleted FROM ledger_expenses",
@@ -182,13 +176,7 @@ function mergeExpenses(
       expense.creatorMemberId === otherId ||
       expense.payers.some((p) => p.memberId === otherId) ||
       expense.splits.some((s) => s.memberId === otherId);
-    if (!touchesOther) {
-      // A reactivated Member's own historical splits were absent from D1 personal_spending while former.
-      if (reactivatedKept && expense.splits.some((s) => s.memberId === keptId)) {
-        dirty.push(`expense:${row.id}`);
-      }
-      continue;
-    }
+    if (!touchesOther) continue;
 
     const mergedSplits = mergeSplits(expense.splitMethod, expense.splits, keptId, otherId);
     const next: Expense = {
@@ -210,9 +198,7 @@ function mergeExpenses(
       JSON.stringify(next),
       row.id,
     );
-    dirty.push(`expense:${row.id}`);
   }
-  return dirty;
 }
 
 /**
@@ -243,17 +229,7 @@ export function mergeLedgerUser(
     .toArray();
   if (keptRows.length === 0) {
     sql.exec("UPDATE ledger_members SET user_id=? WHERE user_id=?", keptUserId, otherUserId);
-    const expenseDirty = sql
-      .exec<{ id: string }>(
-        `SELECT id FROM ledger_expenses WHERE deleted=0 AND (
-          EXISTS (SELECT 1 FROM json_each(data,'$.payers') WHERE json_extract(value,'$.memberId')=?) OR
-          EXISTS (SELECT 1 FROM json_each(data,'$.splits') WHERE json_extract(value,'$.memberId')=?))`,
-        other.id,
-        other.id,
-      )
-      .toArray()
-      .map((row) => `expense:${row.id}`);
-    return { changed: true, dirty: [...expenseDirty, "group"], leaving: otherUserId };
+    return { changed: true, dirty: ["group"], leaving: otherUserId };
   }
   const kept = keptRows[0];
   if (kept === undefined) return { changed: false };
@@ -262,7 +238,6 @@ export function mergeLedgerUser(
     kept.role === "admin" || other.role === "admin" ? "admin" : "member";
   const mergedStatus: MemberStatus =
     kept.status === "active" || other.status === "active" ? "active" : kept.status;
-  const reactivatedKept = kept.status !== "active" && mergedStatus === "active";
 
   sql.exec(
     "UPDATE ledger_members SET role=?, status=?, net_balance=? WHERE id=?",
@@ -278,8 +253,7 @@ export function mergeLedgerUser(
   );
   sql.exec("DELETE FROM ledger_members WHERE id=?", other.id);
 
-  const dirty = mergeExpenses(sql, kept.id, other.id, reactivatedKept);
+  mergeExpenses(sql, kept.id, other.id);
   mergeSettlements(sql, kept.id, other.id);
-  dirty.push("group");
-  return { changed: true, dirty, leaving: otherUserId };
+  return { changed: true, dirty: ["group"], leaving: otherUserId };
 }

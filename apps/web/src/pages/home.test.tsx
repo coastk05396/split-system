@@ -1,6 +1,6 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
 import { renderApp } from "../../test/render-app.js";
 
@@ -457,5 +457,185 @@ describe("home", () => {
     const marquee = await screen.findByRole("region", { name: /今日低價機票/ });
     expect(within(marquee).queryByText("即時特價")).toBeNull();
     expect(within(marquee).getByText(/每日 08:00（台灣時間）更新/)).toBeVisible();
+  });
+
+  describe("Today's Offer card", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: Date.parse("2026-11-30T02:00:00.000Z"), shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("picks Ending Soon over newer tracked Offers, excludes outside BOGO brands, and links to /offers", async () => {
+      const { api } = renderApp({
+        cookieUser: me,
+        seed: (groups) => {
+          groups.add(me, { name: "日本行", settlementCurrency: "TWD", myBalance: -100 });
+        },
+      });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bogo-only",
+            brand: "麥當勞",
+            category: "",
+            title: "大薯買一送一",
+            startDate: "2026-11-30",
+            endDate: "2026-12-01",
+            isBogo: true,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/fries.jpg",
+          },
+          {
+            id: "newer-normal",
+            brand: "costco",
+            category: "hypermarket",
+            title: "會員護照最新檔期",
+            startDate: "2026-11-30",
+            endDate: "2026-12-18",
+            isBogo: false,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/costco.jpg",
+          },
+          {
+            id: "ending-soon",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "好茶不打烊買一送一",
+            startDate: "2026-11-27",
+            endDate: "2026-12-02",
+            isBogo: true,
+            imageUrl: "https://i0.wp.com/coupondm.com/wp-content/uploads/2026/11/tea.jpg",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      const link = within(cardSection).getByRole("link", {
+        name: /今日好康.*快結束 · 12\/2.*7-ELEVEN · 好茶不打烊買一送一.*看全部/,
+      });
+      expect(link).toHaveAttribute("href", "/offers");
+      expect(link.querySelector(".size-14")).not.toBeNull();
+      const pending = screen.getByText("待結算的群組");
+      expect(
+        pending.compareDocumentPosition(cardSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      const thumb = link.querySelector("img");
+      expect(thumb).not.toBeNull();
+      const thumbUrl = new URL(thumb?.getAttribute("src") ?? "");
+      expect(thumbUrl.origin).toBe("https://i0.wp.com");
+      expect(thumbUrl.pathname).toBe("/coupondm.com/wp-content/uploads/2026/11/tea.jpg");
+    });
+
+    it("falls back to newest tracked Offer when none is Ending Soon", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bogo-only",
+            brand: "肯德基",
+            category: "",
+            title: "炸雞買一送一",
+            startDate: "2026-11-30",
+            endDate: "2026-12-10",
+            isBogo: true,
+            imageUrl: "",
+          },
+          {
+            id: "newest-tracked",
+            brand: "starbucks",
+            category: "cafe",
+            title: "冬日那堤優惠",
+            startDate: "2026-11-30",
+            endDate: "2026-12-15",
+            isBogo: false,
+            imageUrl: "",
+          },
+          {
+            id: "older-tracked",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "舊優惠",
+            startDate: "2026-11-25",
+            endDate: "2026-12-20",
+            isBogo: false,
+            imageUrl: "",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      expect(within(cardSection).getByText("星巴克 · 冬日那堤優惠")).toBeVisible();
+      expect(within(cardSection).queryByText("肯德基")).toBeNull();
+      expect(within(cardSection).queryByText(/快結束|今天結束/)).toBeNull();
+    });
+
+    it("hides Today's Offer card when only outside brands exist or offers fail without breaking Home", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.failNext("GET /api/v1/offers", "UPSTREAM_UNAVAILABLE", 503);
+
+      expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("嗨 小宇");
+      expect(await screen.findByRole("region", { name: "目前淨收付" })).toBeVisible();
+      await Promise.resolve();
+      expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
+    });
+
+    it("falls back to BrandChip when Today's Offer carries an untrusted imageUrl", async () => {
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "bad-url",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "非合法圖床",
+            startDate: "2026-11-30",
+            endDate: "2026-12-05",
+            isBogo: false,
+            imageUrl: "http://coupondm.com/wp-content/uploads/2026/11/a.jpg",
+          },
+        ],
+      };
+
+      const cardSection = await screen.findByRole("region", { name: "今日好康" });
+      expect(cardSection.querySelector("img")).toBeNull();
+      expect(cardSection.querySelector('[data-brand-chip="7-eleven"]')).not.toBeNull();
+    });
+
+    it("hides Today's Offer card after Taipei midnight when its Offer expires", async () => {
+      vi.setSystemTime(Date.parse("2026-11-30T15:59:55.000Z"));
+      const { api } = renderApp({ cookieUser: me });
+      api.offers = {
+        date: "2026-11-30",
+        updatedAt: "2026-11-29T22:00:00.000Z",
+        items: [
+          {
+            id: "ending-1130",
+            brand: "7-eleven",
+            category: "convenience",
+            title: "今日最後優惠",
+            startDate: "2026-11-29",
+            endDate: "2026-11-30",
+            isBogo: false,
+            imageUrl: "",
+          },
+        ],
+      };
+
+      expect(await screen.findByRole("region", { name: "今日好康" })).toBeVisible();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
+      });
+    });
   });
 });

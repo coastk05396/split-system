@@ -281,7 +281,7 @@ it("signals a Member change only after every projection batch has reached D1", a
       "message",
       (event) => {
         const signal = z.object({ rev: z.number() }).parse(JSON.parse(String(event.data)));
-        void env.DB.prepare("SELECT DISTINCT rev FROM personal_spending WHERE group_id = ?")
+        void env.DB.prepare("SELECT rev FROM group_directory WHERE group_id = ?")
           .bind(group.id)
           .all<{ rev: number }>()
           .then((rows) => {

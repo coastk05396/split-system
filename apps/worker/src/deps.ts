@@ -7,6 +7,7 @@ import {
 } from "./auth/identity-verifier.js";
 import type { Bindings } from "./env.js";
 import { serpApiFlightSource, type FlightSource } from "./flights/daily.js";
+import { coupondmOfferSource, type OfferSource } from "./offers/daily.js";
 import {
   createLineReplyClient,
   type LineReplyClient,
@@ -23,6 +24,8 @@ export interface AppDeps {
   lineReplyClient: (env: Bindings) => LineReplyClient;
   /** Optional flight source; defaults to the SerpApi Explore source when omitted. */
   flightSource?: (env: Bindings) => FlightSource;
+  /** Optional offer source; defaults to coupondm when omitted. */
+  offerSource?: () => OfferSource;
 }
 
 const verifiers = new WeakMap<Bindings, IdentityVerifier>();
@@ -92,4 +95,5 @@ export const productionDeps = {
       ? silentReplyClient
       : createLineReplyClient(env.LINE_CHANNEL_ACCESS_TOKEN),
   flightSource: (env: Bindings) => serpApiFlightSource(env),
+  offerSource: () => coupondmOfferSource(),
 } satisfies AppDeps;

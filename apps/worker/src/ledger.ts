@@ -268,17 +268,6 @@ export class GroupLedger extends DurableObject<Bindings> {
         )
         .toArray()[0];
       if (dirty === undefined) return null;
-      const expenseIds = sql
-        .exec<{ kind: string }>(
-          "SELECT kind FROM ledger_dirty WHERE kind LIKE 'expense:%' ORDER BY rev,kind LIMIT 25",
-        )
-        .toArray()
-        .map((row) => row.kind.slice(8));
-      const expenseRows = expenseIds.flatMap((id) =>
-        sql
-          .exec<{ data: string }>("SELECT data FROM ledger_expenses WHERE id=? AND deleted=0", id)
-          .toArray(),
-      );
       return {
         rev: dirty.rev,
         invite: sql
@@ -286,9 +275,7 @@ export class GroupLedger extends DurableObject<Bindings> {
             "SELECT * FROM ledger_invite LIMIT 1",
           )
           .toArray()[0],
-        expenseIds,
         group: sql.exec<GroupRow>("SELECT * FROM ledger_group").one(),
-        expenses: expenseRows.map((row) => expenseSchema.parse(JSON.parse(row.data) as unknown)),
         locked:
           sql.exec<{ n: number }>("SELECT count(*) n FROM ledger_expenses WHERE deleted=0").one()
             .n > 0,
@@ -310,7 +297,7 @@ export class GroupLedger extends DurableObject<Bindings> {
       };
     });
     if (snapshot === null) return;
-    const { group: g, invite, members, settlements, rev, locked, expenses, expenseIds } = snapshot;
+    const { group: g, invite, members, settlements, rev, locked } = snapshot;
     const db = this.env.DB;
     const fence = "COALESCE((SELECT rev FROM group_directory WHERE group_id = ?), -1) <= ?";
     try {
@@ -405,43 +392,6 @@ export class GroupLedger extends DurableObject<Bindings> {
           );
         }
       }
-      const spending = g.deleted
-        ? []
-        : expenses.flatMap((expense) =>
-            expense.splits.flatMap((split) => {
-              const member = members.find(
-                (m) => m.id === split.memberId && m.status === "active" && m.user_id !== null,
-              );
-              return member?.user_id
-                ? [
-                    {
-                      expenseId: expense.id,
-                      userId: member.user_id,
-                      description: expense.description,
-                      expenseDate: expense.expenseDate,
-                      category: expense.category,
-                      currency: g.settlement_currency,
-                      amount: split.settlementAmount,
-                    },
-                  ]
-                : [];
-            }),
-          );
-      statements.push(
-        db
-          .prepare(
-            `DELETE FROM personal_spending WHERE group_id = ? AND (? = 1 OR expense_id IN (SELECT value FROM json_each(?))) AND ${fence}`,
-          )
-          .bind(g.id, g.deleted, JSON.stringify(expenseIds), g.id, rev),
-      );
-      statements.push(
-        db
-          .prepare(
-            `INSERT INTO personal_spending (group_id,expense_id,user_id,description,expense_date,category,currency,amount,rev)
-        SELECT ?,json_extract(j.value,'$.expenseId'),json_extract(j.value,'$.userId'),json_extract(j.value,'$.description'),json_extract(j.value,'$.expenseDate'),json_extract(j.value,'$.category'),json_extract(j.value,'$.currency'),json_extract(j.value,'$.amount'),? FROM json_each(?) j WHERE ${fence}`,
-          )
-          .bind(g.id, rev, JSON.stringify(spending), g.id, rev),
-      );
       const active = members.filter((m) => m.status === "active" || m.status === "placeholder");
       statements.push(
         db
@@ -476,15 +426,9 @@ export class GroupLedger extends DurableObject<Bindings> {
       await db.batch(statements);
       this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec(
-          "DELETE FROM ledger_dirty WHERE (kind='group' OR kind LIKE 'settlement:%' OR kind LIKE 'stop:%') AND rev <= ?",
+          "DELETE FROM ledger_dirty WHERE (kind='group' OR kind LIKE 'expense:%' OR kind LIKE 'settlement:%' OR kind LIKE 'stop:%') AND rev <= ?",
           rev,
         );
-        for (const id of expenseIds)
-          this.ctx.storage.sql.exec(
-            "DELETE FROM ledger_dirty WHERE kind=? AND rev <= ?",
-            `expense:${id}`,
-            rev,
-          );
         this.ctx.storage.sql.exec("UPDATE ledger_meta SET retry_count = 0");
       });
       if (this.ctx.storage.sql.exec("SELECT kind FROM ledger_dirty LIMIT 1").toArray().length > 0)
@@ -805,7 +749,7 @@ export class GroupLedger extends DurableObject<Bindings> {
               const outcome = expenseOperation(sql, op);
               assertFrozenBalancesUnchanged(sql, frozen);
               if (!outcome.changed) return { value: outcome.value };
-              return { value: outcome.value, dirty: [`expense:${outcome.id}`, "group"] };
+              return { value: outcome.value, dirty: ["group"] };
             })
           : // A read does not commit.
             this.read((sql) => expenseOperation(sql, op).value);
@@ -1145,22 +1089,6 @@ export class GroupLedger extends DurableObject<Bindings> {
             memberId = leaving.id;
             closeUserId = leaving.user_id;
           }
-          const history =
-            op.action === "claim" ||
-            op.action === "leave" ||
-            op.action === "remove" ||
-            (op.action === "join" && all.some((member) => member.id === memberId))
-              ? sql
-                  .exec<{ id: string }>(
-                    `SELECT id FROM ledger_expenses WHERE deleted=0 AND (
-               EXISTS (SELECT 1 FROM json_each(data,'$.payers') WHERE json_extract(value,'$.memberId')=?) OR
-               EXISTS (SELECT 1 FROM json_each(data,'$.splits') WHERE json_extract(value,'$.memberId')=?))`,
-                    memberId,
-                    memberId,
-                  )
-                  .toArray()
-                  .map((row) => `expense:${row.id}`)
-              : [];
           const updatedRow = sql
             .exec<MemberRow>("SELECT * FROM ledger_members WHERE id=?", memberId)
             .toArray()[0];
@@ -1171,7 +1099,7 @@ export class GroupLedger extends DurableObject<Bindings> {
               closeUserId,
               member: updatedRow === undefined ? undefined : ledgerMember(updatedRow),
             },
-            dirty: [...history, "group"],
+            dirty: ["group"],
             leaving: closeUserId,
           };
         },

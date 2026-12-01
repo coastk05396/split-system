@@ -1,7 +1,6 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { QueryObserver } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { makeUser } from "../../test/fake-api.js";
 import type { FakeGroups, SeedGroup } from "../../test/fake-groups.js";
 import type { SettlementPage } from "@split/shared";
@@ -261,38 +260,6 @@ describe("Recording and confirming Settlements", () => {
       expect(api.groups.settlements.list(id())[0]?.amount).toBe(150);
     },
   );
-
-  it("refreshes Stats after recording a settlement once its projection becomes available", async () => {
-    const { user, api, id, queryClient } = await openSettle(owedToMe);
-    await user.click(
-      (await row("要付給誰", "阿哲付給你")).getByRole("button", { name: "確認收款" }),
-    );
-    const dialog = within(await screen.findByRole("dialog", { name: "這筆款項已付清嗎？" }));
-    let projected = false;
-    const key = ["stats", "spending", me.id];
-    const observer = new QueryObserver(queryClient, {
-      queryKey: key,
-      queryFn: () => Promise.resolve(projected ? 200 : 100),
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    try {
-      await observer.refetch();
-      vi.useFakeTimers();
-      act(() => {
-        fireEvent.click(dialog.getByRole("button", { name: "確認已結清" }));
-      });
-      await act(() => vi.advanceTimersByTimeAsync(0));
-      expect(api.groups.settlements.list(id())).toHaveLength(1);
-      await act(() => vi.advanceTimersByTimeAsync(2000));
-      expect(queryClient.getQueryData(key)).toBe(100);
-      projected = true;
-      await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(queryClient.getQueryData(key)).toBe(200);
-    } finally {
-      unsubscribe();
-      vi.useRealTimers();
-    }
-  });
 
   it("lets the receiver confirm a partial payment; the rest stays a debt", async () => {
     const { user, api, id } = await openSettle(owedToMe);

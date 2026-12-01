@@ -571,14 +571,6 @@ describe("User Merge on the Link code path", () => {
         (await send(kept, "GET", `/groups/${otherGroup.id}/expenses/${otherExpense.id}`)).status,
       ).toBe(200);
 
-      // Personal spending includes moved Groups.
-      const spending = await (
-        await send(kept, "GET", "/stats/spending")
-      ).json<{ amount: number }[]>();
-      expect(spending).toEqual([
-        { month: "2026-06", category: "food", currency: "TWD", amount: 750 },
-      ]);
-
       // Merged-away User's access, Group detail, live WebSocket and refresh tokens fail.
       expect((await call("/me", { headers: bearer(other.accessToken) })).status).toBe(401);
       expect((await call("/auth/refresh", withCookie(other.refresh))).status).toBe(401);
@@ -887,8 +879,6 @@ describe("User Merge on the Link code path", () => {
         `/groups/${flakyGroup.id}/stops`,
         `/invites/${invite}`,
         `/invites/${thirdPartyInvite}`,
-        "/stats/spending",
-        "/stats/expenses?month=2026-06&category=food",
       ]) {
         expect((await call(path, { headers: bearer(tok) })).status, path).toBe(401);
       }
@@ -1084,13 +1074,6 @@ describe("User Merge on the Link code path", () => {
     const detailAfter = await send(kept, "GET", `/groups/${otherGroup.id}`);
     expect(detailAfter.status).toBe(200);
     expect((await detailAfter.json<{ merging?: boolean }>()).merging).not.toBe(true);
-
-    const spending = await (
-      await send(kept, "GET", "/stats/spending")
-    ).json<{ amount: number }[]>();
-    expect(spending).toEqual([
-      { month: "2026-06", category: "food", currency: "TWD", amount: 450 },
-    ]);
 
     expect(
       (
@@ -1347,13 +1330,6 @@ describe("User Merge in a shared Group", () => {
         memberCount: 2,
         me: { memberId: keptMemberId, balance: 300 },
       },
-    ]);
-
-    const spending = await (
-      await send(kept, "GET", "/stats/spending")
-    ).json<{ amount: number }[]>();
-    expect(spending).toEqual([
-      { month: "2026-06", category: "food", currency: "TWD", amount: 300 },
     ]);
   });
 
@@ -1708,7 +1684,7 @@ describe("User Merge in a shared Group", () => {
     );
     expect(renameRes.status).toBe(200);
 
-    // Group 2: `kept` is active again as a single Member, and Personal spending includes the reopened Group's split.
+    // Group 2: `kept` is active again as a single Member.
     const after2 = await listMembers(kept, formerGroup.id);
     expect(after2).toHaveLength(1);
     expect(after2[0]).toMatchObject({
@@ -1718,9 +1694,6 @@ describe("User Merge in a shared Group", () => {
       role: "admin",
       status: "active",
     });
-    expect(await (await send(kept, "GET", "/stats/spending")).json<{ amount: number }[]>()).toEqual(
-      [{ month: "2026-06", category: "food", currency: "TWD", amount: 180 }],
-    );
   });
 
   it("absorbs a Former Member's Expense history and removes their former seat", async () => {
@@ -1775,9 +1748,6 @@ describe("User Merge in a shared Group", () => {
     expect(fetched.splits).toEqual([
       { memberId: keptM1, shares: null, amountMinor: 120, settlementAmount: 120 },
     ]);
-    expect(await (await send(kept, "GET", "/stats/spending")).json<{ amount: number }[]>()).toEqual(
-      [{ month: "2026-06", category: "food", currency: "TWD", amount: 120 }],
-    );
 
     // Group 2: rejoining reactivates `kept`'s single seat and leaves no former row for `other`.
     expect((await send(kept, "POST", `/invites/${token2}/join`)).status).toBe(200);
@@ -3124,13 +3094,6 @@ describe("User Merge on the Settings path (connect LINE from browser)", () => {
     expect(afterBalances.get(keptM)).toBe(200);
     expect(afterBalances.get(aliceM)).toBe(-200);
     expect(afterBalances.has(otherM)).toBe(false);
-
-    const spending = await (
-      await send(kept, "GET", "/stats/spending")
-    ).json<{ amount: number }[]>();
-    expect(spending).toEqual([
-      { month: "2026-06", category: "food", currency: "TWD", amount: 400 },
-    ]);
   });
 
   it("rotates failing backfill Groups, marks uninitialized ledgers complete, and exposes the remaining count", async () => {

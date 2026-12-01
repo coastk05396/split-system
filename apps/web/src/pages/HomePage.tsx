@@ -15,6 +15,7 @@ import { useIsUpdating } from "../groups/cache-persistence.js";
 import { PressableLink } from "../shell/PressableLink.js";
 import { SproutMascot } from "../shell/SproutMascot.js";
 import { FlightBetaBadge } from "../flights/FlightBetaBadge.js";
+import { TodaysOfferCard } from "../offers/TodaysOfferCard.js";
 import { CuteQuickReceiptIcon, CuteTripPlaneIcon } from "./HomeIcons.js";
 
 const FlightDealsMarquee = lazy(() =>
@@ -61,6 +62,7 @@ export function HomePage() {
                   <QuickStartSection />
                 )}
               </div>
+              <TodaysOfferCard />
               <div {...rise(intro, 2)}>
                 <Suspense
                   fallback={

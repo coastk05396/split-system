@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./flights": "./src/flights.ts",
+    "./offers": "./src/offers.ts",
     "./payment-plan.worker": "./src/payment-plan.worker.ts"
   },
   "scripts": {

@@ -1,9 +1,9 @@
 import {
-  type CurrencyCode,
   type DailyFlightsResponse,
   getDefaultDailyFlights,
   type Me,
   type MergePreview,
+  type OffersResponse,
 } from "@split/shared";
 import { createFakeGroups, type FakeGroups } from "./fake-groups.js";
 
@@ -45,18 +45,10 @@ export interface FakeApi {
   requests: { route: string; headers: Headers; body: string | null }[];
   /** Daily flights payload returned by public GET /api/v1/flights/daily. */
   dailyFlights: DailyFlightsResponse;
+  /** Daily store offers payload returned by public GET /api/v1/offers. */
+  offers: OffersResponse;
   /** Reference rates by "BASE-QUOTE" (scaled by 1,000,000); a missing pair answers 503 RATE_UNAVAILABLE. */
   rates: Map<string, { rateScaled: number; rateDate?: string; stale?: boolean }>;
-  spendingStats: { month: string; category: string; currency: CurrencyCode; amount: number }[];
-  spendingDetails: {
-    id: string;
-    groupId: string;
-    groupName: string;
-    description: string;
-    date: string;
-    currency: CurrencyCode;
-    amount: number;
-  }[];
 }
 
 export function makeUser(displayName: string, provider: "google" | "line" = "google"): Me {
@@ -148,13 +140,16 @@ export function createFakeApi(): FakeApi {
     failMergeGroups: new Set(),
     lineOwners: new Map(),
     requests,
-    spendingStats: [],
-    spendingDetails: [],
     dailyFlights: {
       date: "2026-11-16",
       updatedAt: "2026-11-16T01:00:00.000Z",
       items: getDefaultDailyFlights("2026-11-16"),
       isFallback: false,
+    },
+    offers: {
+      date: "2026-11-30",
+      updatedAt: "2026-11-29T22:00:00.000Z",
+      items: [],
     },
     rates: new Map([
       ["USD-TWD", { rateScaled: 31_523_400 }],
@@ -251,12 +246,8 @@ export function createFakeApi(): FakeApi {
     switch (`${method} ${url.pathname}`) {
       case "GET /api/v1/flights/daily":
         return json(api.dailyFlights);
-      case "GET /api/v1/stats/spending":
-        return authed === undefined ? error("UNAUTHORIZED", 401) : json(api.spendingStats);
-      case "GET /api/v1/stats/expenses":
-        return authed === undefined
-          ? error("UNAUTHORIZED", 401)
-          : json({ items: api.spendingDetails, nextCursor: null });
+      case "GET /api/v1/offers":
+        return json(api.offers);
       case "POST /api/v1/auth/refresh":
         return cookieUser === null ? error("UNAUTHORIZED", 401) : issue(cookieUser);
       case "POST /api/v1/auth/google":

@@ -857,12 +857,6 @@ export async function deleteAccount(
     const guard =
       "EXISTS (SELECT 1 FROM account_deletions WHERE user_id=? AND expires_at=? AND expires_at>?)";
     const deletes = [
-      env.DB.prepare(`DELETE FROM personal_spending WHERE user_id=? AND ${guard}`).bind(
-        userId,
-        userId,
-        expires,
-        finishNow,
-      ),
       env.DB.prepare(`DELETE FROM group_reservations WHERE user_id=? AND ${guard}`).bind(
         userId,
         userId,

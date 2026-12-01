@@ -68,14 +68,14 @@ async function summaryRev(groupId: string): Promise<number | null> {
   return row?.rev ?? null;
 }
 
-/** The Group's summary in D1: its directory rev and every Personal spending row. */
+/** The Group's summary in D1: its directory rev and every Member summary rev. */
 async function summary(groupId: string): Promise<string> {
-  const spending = await env.DB.prepare(
-    "SELECT expense_id, user_id, rev FROM personal_spending WHERE group_id = ? ORDER BY expense_id, user_id",
+  const members = await env.DB.prepare(
+    "SELECT member_id, user_id, rev FROM group_member_summary WHERE group_id = ? ORDER BY member_id, user_id",
   )
     .bind(groupId)
     .all();
-  return JSON.stringify([await summaryRev(groupId), spending.results]);
+  return JSON.stringify([await summaryRev(groupId), members.results]);
 }
 
 /** 26 zero-balance Expenses involving `memberId`: re-projecting them takes two push batches. */

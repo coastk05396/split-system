@@ -247,26 +247,6 @@ export const groupMemberships = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.groupId] })],
 );
 
-/** Personal Spending read model (decision 16). */
-export const personalSpending = sqliteTable(
-  "personal_spending",
-  {
-    groupId: text("group_id").notNull(),
-    expenseId: text("expense_id").notNull(),
-    userId: text("user_id").notNull(),
-    description: text("description").notNull(),
-    expenseDate: text("expense_date").notNull(),
-    category: text("category").notNull(),
-    currency: text("currency", { enum: CURRENCY_CODES }).notNull(),
-    amount: integer("amount").notNull(),
-    rev: integer("rev").notNull(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.groupId, t.expenseId, t.userId] }),
-    index("personal_spending_user_date_idx").on(t.userId, t.expenseDate),
-  ],
-);
-
 /** Daily round-trip flight fares departing Taiwan. */
 export const dailyFlights = sqliteTable(
   "daily_flights",
@@ -306,3 +286,27 @@ export const flightBaselines = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.origin, t.destination] })],
 );
+
+/** Daily store promotions from coupondm (ADR 0019). */
+export const offers = sqliteTable(
+  "offers",
+  {
+    postId: integer("post_id").primaryKey(),
+    brand: text("brand").notNull(),
+    category: text("category").notNull().default(""),
+    title: text("title").notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    isBogo: integer("is_bogo").notNull().default(0),
+    imageUrl: text("image_url").notNull().default(""),
+    runDate: text("run_date").notNull(),
+  },
+  (t) => [index("offers_dates_idx").on(t.startDate, t.endDate)],
+);
+
+/** Single row (id 1): the last Offers refresh run that completed at least one category. */
+export const offersRuns = sqliteTable("offers_runs", {
+  id: integer("id").primaryKey(),
+  runDate: text("run_date").notNull(),
+  completedAt: integer("completed_at").notNull(),
+});

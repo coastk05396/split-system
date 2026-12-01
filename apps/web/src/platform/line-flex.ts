@@ -6,7 +6,7 @@ export const COLOR = {
   mint: "#E8F5EB",
   line: "#DBEDE0",
   peach: "#FFE3CA",
-  sprout: "#2E9D71",
+  sprout: "#24845E",
   ink: "#163D2A",
   muted: "#4F6B5B",
   white: "#FFFFFF",

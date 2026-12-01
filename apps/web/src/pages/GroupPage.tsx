@@ -100,7 +100,7 @@ function GroupDetail({ group }: { group: Group }) {
           </div>
           <Link
             to={`/groups/${group.id}/members`}
-            className="press-pill shrink-0 rounded-full bg-sprout-500 px-4 py-2 text-sm font-bold text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25)] hover:bg-sprout-500/90"
+            className="press-pill shrink-0 rounded-full bg-sprout-500 px-4 py-2 text-sm font-bold text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25)] hover:bg-sprout-600"
           >
             {t("group.alone.invite")}
           </Link>
@@ -137,7 +137,7 @@ function GroupDetail({ group }: { group: Group }) {
           <Link
             to={`/groups/${group.id}/expenses/new`}
             aria-label={t("expense.new")}
-            className="press-pill flex shrink-0 items-center gap-1 rounded-full bg-sprout-500 px-4 py-3 font-bold text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25),0_4px_12px_-6px_#143f2a] hover:bg-sprout-500/90"
+            className="press-pill flex shrink-0 items-center gap-1 rounded-full bg-sprout-500 px-4 py-3 font-bold text-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25),0_4px_12px_-6px_#143f2a] hover:bg-sprout-600"
           >
             <Plus aria-hidden="true" className="size-5" />
             {t("group.add")}

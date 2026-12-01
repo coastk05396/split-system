@@ -6,8 +6,8 @@ import { hapticTick } from "./haptics.js";
 import {
   CuteFlightsIcon,
   CuteHomeIcon,
+  CuteOffersIcon,
   CuteSettingsIcon,
-  CuteStatsIcon,
   type NavIconProps,
 } from "./NavIcons.js";
 import { SelectionPill } from "./SelectionPill.js";
@@ -25,7 +25,7 @@ const TABS: readonly Tab[] = [
   { to: "/", label: "nav.home", icon: CuteHomeIcon },
   { to: "/flights", label: "nav.flights", icon: CuteFlightsIcon, beta: true },
   { to: "/new", label: "nav.new", icon: Plus },
-  { to: "/stats", label: "nav.stats", icon: CuteStatsIcon },
+  { to: "/offers", label: "nav.offers", icon: CuteOffersIcon },
   { to: "/settings", label: "nav.settings", icon: CuteSettingsIcon },
 ];
 
@@ -145,7 +145,7 @@ function Sidebar() {
       </nav>
       <Link
         to="/new"
-        className="press-pill mt-6 flex items-center justify-center gap-2 rounded-full bg-sprout-500 px-4 py-3 font-bold shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25)] hover:bg-sprout-500/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="press-pill mt-6 flex items-center justify-center gap-2 rounded-full bg-sprout-500 px-4 py-3 font-bold shadow-[inset_0_1px_0_0_rgb(255_255_255/0.25)] hover:bg-sprout-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         <Plus aria-hidden="true" className="size-5" />
         {t("nav.newExpense")}

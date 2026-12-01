@@ -247,8 +247,8 @@ test.describe("Daily Flights board (desktop)", () => {
 
     // Navigating away to / and returning to /flights replays the entrance
     await page.getByRole("link", { name: "Sprout" }).click();
-    await expect(page.getByRole("link", { name: "See all deals" })).toBeVisible();
-    await page.getByRole("link", { name: "See all deals" }).click();
+    await expect(page.getByRole("link", { name: "See flights" })).toBeVisible();
+    await page.getByRole("link", { name: "See flights" }).click();
     await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
     await expectPlayingCardRise();
 
