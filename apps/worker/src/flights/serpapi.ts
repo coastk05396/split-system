@@ -287,7 +287,7 @@ export function serpApiFlightSource(
           const dest = row.success ? row.data.destination_airport?.code.toUpperCase() : undefined;
           if (!row.success || dest === undefined) continue;
           candidates.push({
-            id: `${digestDate}-${query.origin}-${dest}-${row.data.start_date}`.toLowerCase(),
+            id: `${query.origin}-${dest}-${row.data.start_date}`.toLowerCase(),
             origin: query.origin,
             dest,
             outDate: row.data.start_date,
