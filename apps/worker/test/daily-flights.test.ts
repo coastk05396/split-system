@@ -11,7 +11,12 @@ import {
   type FlightCandidate,
   type FlightSource,
 } from "../src/flights/daily.js";
-import { collectDailyFlights, formatDailyFlightsSyncSql } from "../src/flights/pipeline.js";
+import {
+  collectDailyFlights,
+  formatDailyFlightsSyncSql,
+  parseWranglerDailyFlights,
+  retainedDailyFlightsSql,
+} from "../src/flights/pipeline.js";
 import type { SerpApiKeys } from "../src/flights/serpapi.js";
 import { FLIGHTS_CRON, runScheduled } from "../src/maintenance.js";
 import { silentReplyClient } from "../src/line/reply-client.js";
@@ -719,18 +724,13 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
     await sync(EXPLORE_KEYS, day0 + DAY);
     const day1Board = await board(day0 + DAY);
     expect(day1Board.isFallback).toBe(false);
-    expect(day1Board.items.map((i) => `${i.dest}:${i.priceTwd}`)).toEqual(["NRT:7000", "ICN:7500"]);
-    const nrtRowAfterDay1 = await env.DB.prepare(
-      "SELECT id, created_at, digest_date FROM daily_flights WHERE destination = 'NRT'",
-    ).first<{ id: string; created_at: number; digest_date: string }>();
-    expect(nrtRowAfterDay1).toEqual({
-      id: "tpe-nrt-2027-02-10",
-      created_at: day0,
-      digest_date: "2026-11-16",
-    });
+    expect(day1Board.items.map((i) => `${i.id}:${i.priceTwd}`)).toEqual([
+      "tpe-nrt-2027-02-10:7000",
+      "tpe-icn-2026-12-08:7500",
+    ]);
     vi.unstubAllGlobals();
 
-    // Day 3 (at +72h): unscanned NRT (72h) and ICN (48h) are still retained; at +72h + 1ms NRT expires while ICN stays until +4d+1ms.
+    // Day 3 (at +72h): unscanned NRT (72h, proving preserved createdAt) and ICN (48h) stay; at +72h + 1ms NRT expires while ICN stays until +4d+1ms.
     stubSerpApi(() => []);
     await sync(EXPLORE_KEYS, day0 + 3 * DAY);
     expect((await board(day0 + 3 * DAY)).items.map((i) => i.dest)).toEqual(["NRT", "ICN"]);
@@ -746,18 +746,77 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
     expect(await board(day0 + 4 * DAY + 1)).toMatchObject({ items: [], isFallback: false });
   });
 
+  it("evicts unscanned retained deals when their Baseline expires or rejects the fare (even on a 0-candidate sync), and re-scores updated Baselines", async () => {
+    const DAY = 86_400_000;
+    const day0 = clock.now;
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','NRT',10000,15000,?), ('TPE','ICN',10000,15000,?)",
+    )
+      .bind(day0, day0)
+      .run();
+
+    stubSerpApi((c) =>
+      c.departure === "TPE" && c.arrival === null && c.month === "2"
+        ? [
+            { dest: "NRT", price: 7000, out: "2027-02-10" }, // 44% steal on [10k, 15k] mid 12.5k
+            { dest: "ICN", price: 8000, out: "2027-02-11" }, // 36% below_market on [10k, 15k]
+          ]
+        : [],
+    );
+    await sync(EXPLORE_KEYS, day0);
+    expect((await board(day0)).items.map((i) => `${i.dest}:${i.tag}:${i.discountPct}`)).toEqual([
+      "NRT:steal:44",
+      "ICN:below_market:36",
+    ]);
+    vi.unstubAllGlobals();
+
+    // Remove ICN's Baseline (no fresh Baseline) and adjust NRT's fresh Baseline so 7000 is now below_market (22% vs [8k, 10k] mid 9k).
+    // Even on a 0-candidate completed sync (Day 1), unscanned ICN must be evicted and NRT re-scored from fresh Baselines.
+    await env.DB.prepare(
+      "DELETE FROM flight_baselines WHERE origin = 'TPE' AND destination = 'ICN'",
+    ).run();
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','NRT',8000,10000,?)",
+    )
+      .bind(day0 + DAY)
+      .run();
+    stubSerpApi(() => []);
+    await sync(EXPLORE_KEYS, day0 + DAY);
+    expect((await board(day0 + DAY)).items).toMatchObject([
+      {
+        id: "tpe-nrt-2027-02-10",
+        dest: "NRT",
+        priceTwd: 7000,
+        discountPct: 22,
+        tag: "below_market",
+      },
+    ]);
+    vi.unstubAllGlobals();
+
+    // Update NRT's Baseline again so 7000 is no longer < typicalLowTwd (6500); unscanned NRT is evicted immediately on 0-candidate sync.
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','NRT',6500,10000,?)",
+    )
+      .bind(day0 + 2 * DAY)
+      .run();
+    stubSerpApi(() => []);
+    await sync(EXPLORE_KEYS, day0 + 2 * DAY);
+    expect(await board(day0 + 2 * DAY)).toMatchObject({ items: [], isFallback: false });
+  });
+
   it("refreshes a retained fare's TTL when re-scanned still in discount, and cleans up legacy rows", async () => {
     const DAY = 86_400_000;
+    const baseNow = clock.now;
     await env.DB.prepare(
       "INSERT INTO daily_flights (id, digest_date, origin, destination, out_date, in_date, price_twd, discount_pct, tag, airlines_json, transfers, created_at) VALUES (?, ?, 'TPE', 'NRT', '2027-02-10', '2027-02-15', 7500, 40, 'steal', '[\"MM\"]', 0, ?), (?, ?, 'TPE', 'FUK', '2027-02-12', '2027-02-17', 250000, 0, 'normal', '[\"CI\"]', 0, ?)",
     )
       .bind(
         "2026-11-15-tpe-nrt-2027-02-10",
         "2026-11-15",
-        clock.now - DAY,
+        baseNow - DAY,
         "2026-11-15-tpe-fuk-2027-02-12",
         "2026-11-15",
-        clock.now - DAY,
+        baseNow - DAY,
       )
       .run();
 
@@ -767,15 +826,25 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
         ? [{ dest: "NRT", price: 6500, out: "2027-02-10" }]
         : [],
     );
-    await sync(EXPLORE_KEYS, clock.now);
-    const rows = (
-      await env.DB.prepare("SELECT id, price_twd, created_at FROM daily_flights").all<{
-        id: string;
-        price_twd: number;
-        created_at: number;
-      }>()
-    ).results;
-    expect(rows).toEqual([{ id: "tpe-nrt-2027-02-10", price_twd: 6500, created_at: clock.now }]);
+    await sync(EXPLORE_KEYS, baseNow);
+    const refreshedBoard = await board(baseNow);
+    expect(refreshedBoard.items).toHaveLength(1);
+    expect(refreshedBoard.items[0]).toMatchObject({
+      id: "tpe-nrt-2027-02-10",
+      dest: "NRT",
+      priceTwd: 6500,
+    });
+    vi.unstubAllGlobals();
+
+    // Proves createdAt moved from (baseNow - DAY) to baseNow: NRT still survives at baseNow + 3*DAY, then expires at +3*DAY + 1ms.
+    stubSerpApi(() => []);
+    await sync(EXPLORE_KEYS, baseNow + 3 * DAY);
+    expect((await board(baseNow + 3 * DAY)).items.map((i) => i.dest)).toEqual(["NRT"]);
+    vi.unstubAllGlobals();
+
+    stubSerpApi(() => []);
+    await sync(EXPLORE_KEYS, baseNow + 3 * DAY + 1);
+    expect((await board(baseNow + 3 * DAY + 1)).items).toEqual([]);
   });
 
   describe("airlines", () => {
@@ -888,18 +957,24 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
       expect(await dests()).toEqual(["LHR", "NRT"]);
       vi.unstubAllGlobals();
 
-      // Within 72h, unscanned NRT stays; if short-key is refused from a clean board, only LHR appears.
-      await env.DB.prepare("DELETE FROM daily_flights").run();
-      await env.DB.prepare("DELETE FROM daily_flights_runs").run();
+      // Within 72h, refusing short-key does not wipe Day-0 retained NRT; LHR refreshes and NRT stays.
       const logged = captureLogs();
       const calls = stubSerpApi((c) => (c.key === "short-key" ? exhausted() : shortOnly(c)));
       await sync(EXPLORE_KEYS, clock.now + 3_600_000);
 
       expect(calls.filter((c) => c.key === "short-key")).toHaveLength(1); // not asked again
       expect(calls.filter((c) => c.key === "long-key")).toHaveLength(8);
-      expect(await dests()).toEqual(["LHR"]);
+      expect(await dests()).toEqual(["LHR", "NRT"]);
       expect(logged.some((line) => line.includes("serpapi_key_refused"))).toBe(true);
       expect(logged.join("\n")).not.toMatch(SECRETS);
+      vi.unstubAllGlobals();
+
+      // Starting from a clean board with short-key refused stores only the succeeding roles' fares.
+      await env.DB.prepare("DELETE FROM daily_flights").run();
+      await env.DB.prepare("DELETE FROM daily_flights_runs").run();
+      stubSerpApi((c) => (c.key === "short-key" ? exhausted() : shortOnly(c)));
+      await sync(EXPLORE_KEYS, clock.now + 7_200_000);
+      expect(await dests()).toEqual(["LHR"]);
     });
 
     it.each([401, 403, 429])(
@@ -1307,5 +1382,36 @@ describe("manual sync SQL", () => {
         /Invalid numeric SQL literal/,
       );
     }
+  });
+
+  it("reads retained 72-hour rows via retainedDailyFlightsSql and parses wrangler --json output", async () => {
+    await env.DB.prepare("DELETE FROM daily_flights").run();
+    const DAY = 86_400_000;
+    const now = Date.parse("2026-11-16T00:00:00Z");
+    await env.DB.prepare(
+      "INSERT INTO daily_flights (id, digest_date, origin, destination, out_date, in_date, price_twd, discount_pct, tag, airlines_json, transfers, created_at) VALUES ('tpe-nrt-2026-12-10','2026-11-14','TPE','NRT','2026-12-10','2026-12-15',7000,40,'steal','[\"MM\"]',0,?), ('tpe-kix-2026-12-11','2026-11-10','TPE','KIX','2026-12-11','2026-12-16',7000,35,'below_market','[\"MM\"]',0,?)",
+    )
+      .bind(now - 2 * DAY, now - 3 * DAY - 1)
+      .run();
+
+    const { results } = await env.DB.prepare(retainedDailyFlightsSql(now)).all();
+    expect(parseWranglerDailyFlights(JSON.stringify([{ results, success: true }]))).toEqual([
+      {
+        id: "tpe-nrt-2026-12-10",
+        digestDate: "2026-11-14",
+        origin: "TPE",
+        destination: "NRT",
+        outDate: "2026-12-10",
+        inDate: "2026-12-15",
+        priceTwd: 7000,
+        discountPct: 40,
+        tag: "steal",
+        airlinesJson: '["MM"]',
+        transfers: 0,
+        createdAt: now - 2 * DAY,
+      },
+    ]);
+    expect(parseWranglerDailyFlights(JSON.stringify([{ results: [], success: true }]))).toEqual([]);
+    expect(() => parseWranglerDailyFlights(JSON.stringify([{ results: [{ id: 123 }] }]))).toThrow();
   });
 });

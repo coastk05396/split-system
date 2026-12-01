@@ -1,12 +1,15 @@
 import {
   computeDealSignal,
+  dealTagSchema,
   departureBounds,
   FLIGHT_ORIGINS,
+  flightOriginSchema,
   getDestinationMeta,
   type DailyFlightItem,
   type DealTag,
   type FlightOrigin,
 } from "@split/shared/flights";
+import { z } from "zod";
 import type { BaselinePriceRange } from "./baselines.js";
 
 export interface DailyFlightRow {
@@ -161,11 +164,58 @@ export function formatDailyFlightsSyncSql(
   return `${lines.join("\n")}\n`;
 }
 
+/** The SELECT that reads stored fares inside their 72-hour rolling retention window, for `wrangler d1 execute --json`. */
+export const retainedDailyFlightsSql = (now: number): string =>
+  `SELECT id, digest_date, origin, destination, out_date, in_date, price_twd, discount_pct, tag, airlines_json, transfers, created_at FROM daily_flights WHERE created_at >= ${sqlLiteral(now - FARE_RETENTION_MS)}`;
+
+const wranglerDailyFlightRowsSchema = z.array(
+  z.object({
+    results: z.array(
+      z.object({
+        id: z.string(),
+        digest_date: z.string(),
+        origin: flightOriginSchema,
+        destination: z.string(),
+        out_date: z.string(),
+        in_date: z.string(),
+        price_twd: z.number(),
+        discount_pct: z.number(),
+        tag: dealTagSchema,
+        airlines_json: z.string(),
+        transfers: z.number(),
+        created_at: z.number(),
+      }),
+    ),
+  }),
+);
+
+/** Parses `wrangler d1 execute --json` stdout from `retainedDailyFlightsSql` into `DailyFlightRow[]`. */
+export function parseWranglerDailyFlights(stdout: string): DailyFlightRow[] {
+  return wranglerDailyFlightRowsSchema
+    .parse(JSON.parse(stdout))
+    .flatMap((r) => r.results)
+    .map((r) => ({
+      id: r.id,
+      digestDate: r.digest_date,
+      origin: r.origin,
+      destination: r.destination,
+      outDate: r.out_date,
+      inDate: r.in_date,
+      priceTwd: r.price_twd,
+      discountPct: r.discount_pct,
+      tag: r.tag,
+      airlinesJson: r.airlines_json,
+      transfers: r.transfers,
+      createdAt: r.created_at,
+    }));
+}
+
 /**
- * Applies the board's admission rules to the source's fares (ADR 0013): a Curated Destination, a
+ * Applies the board's admission rules to the source's fares (ADR 0020): a Curated Destination, a
  * round trip departing from tomorrow to 6 months out, under 3 stops, the cheapest fare per
- * origin × destination × departure date. Every survivor is admitted, whatever its discount, and scored
- * against `resolveBaselines`' typical lows. Nothing is written to D1.
+ * origin × destination × departure date. A fare is admitted only when it has a fresh Baseline,
+ * sits strictly below `typicalLowTwd`, and has at least a `DEAL_SIGNAL_MIN_PCT` (15%) rounded
+ * discount below the midpoint; `normal` fares are dropped. Nothing is written to D1.
  */
 export async function collectDailyFlights(
   source: FlightSource,
@@ -174,6 +224,7 @@ export async function collectDailyFlights(
 ): Promise<CollectedDailyFlights> {
   const digestDate = taipeiDate(now);
   const candidates = await source.fetchCandidates(digestDate, now);
+  const completed = (source.answeredQueries?.() ?? candidates.length) > 0;
   const window = departureBounds(digestDate);
 
   const cheapest = new Map<string, FlightCandidate>();
@@ -196,7 +247,7 @@ export async function collectDailyFlights(
       routes.set(`${c.origin}-${airport}`, { origin: c.origin, dest: airport });
   }
   const ranges =
-    routes.size === 0 || resolveBaselines === undefined
+    resolveBaselines === undefined || (!completed && routes.size === 0)
       ? new Map<string, BaselinePriceRange>()
       : await resolveBaselines([...routes.values()], digestDate);
 
@@ -246,7 +297,7 @@ export async function collectDailyFlights(
   return {
     digestDate,
     candidates: candidates.length,
-    completed: (source.answeredQueries?.() ?? candidates.length) > 0,
+    completed,
     upstreamCalls: source.upstreamCalls?.() ?? 0,
     scannedKeys,
     baselines: ranges,
@@ -259,8 +310,8 @@ export async function collectDailyFlights(
  * Merges today's admitted deals with previously stored rows for up to `FARE_RETENTION_MS` (72h, ADR 0020):
  * - Re-scanned route+dates (`collected.scannedKeys`) use today's result only (replaced if still a deal,
  *   or evicted immediately if no longer discounted).
- * - Unscanned rows stay up to 72 hours while inside tomorrow..6 months and still passing fresh Baselines,
- *   preserving their original `createdAt` / `digestDate` and normalizing legacy row IDs.
+ * - Unscanned rows stay up to 72 hours while inside tomorrow..6 months and still passing the deal gate
+ *   against a fresh Baseline, preserving original `createdAt`/`digestDate` and normalizing legacy row IDs.
  */
 export function mergeRetainedDailyFlights(
   existingRows: readonly DailyFlightRow[],
@@ -285,28 +336,21 @@ export function mergeRetainedDailyFlights(
     const meta = getDestinationMeta(row.destination);
     if (meta === null) continue;
 
-    let discountPct = row.discountPct;
-    let tag = row.tag;
     const baseline = scoringBaseline(collected.baselines, row.origin, meta.airport);
-    if (baseline !== undefined) {
-      const rescored = computeDealSignal(
-        row.priceTwd,
-        baseline.typicalLowTwd,
-        baseline.typicalHighTwd,
-      );
-      if (rescored.tag === "normal") continue;
-      discountPct = rescored.discountPct;
-      tag = rescored.tag;
-    } else if (tag === "normal" || discountPct < 15) {
-      continue;
-    }
+    if (baseline === undefined) continue;
+    const rescored = computeDealSignal(
+      row.priceTwd,
+      baseline.typicalLowTwd,
+      baseline.typicalHighTwd,
+    );
+    if (rescored.tag === "normal") continue;
 
     merged.set(key, {
       ...row,
       id: key,
       destination: meta.airport,
-      discountPct,
-      tag,
+      discountPct: rescored.discountPct,
+      tag: rescored.tag,
     });
   }
 

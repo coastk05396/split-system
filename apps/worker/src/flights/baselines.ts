@@ -1,4 +1,4 @@
-import { flightOriginSchema, type FlightOrigin } from "@split/shared/flights";
+import { FLIGHT_ORIGINS, flightOriginSchema, type FlightOrigin } from "@split/shared/flights";
 import { z } from "zod";
 import { sqlLiteral } from "./pipeline.js";
 import {
@@ -159,7 +159,7 @@ export const freshBaselinesSql = (now: number): string =>
 
 /** The SELECT that reads active-origin Baselines older than `beforeMs`, for `--before` backfill. */
 export const baselinesBeforeSql = (beforeMs: number): string =>
-  `SELECT origin, destination FROM flight_baselines WHERE fetched_at < ${sqlLiteral(beforeMs)} AND origin IN ('TPE', 'KHH') ORDER BY origin, destination`;
+  `SELECT origin, destination FROM flight_baselines WHERE fetched_at < ${sqlLiteral(beforeMs)} AND origin IN (${FLIGHT_ORIGINS.map((o) => sqlLiteral(o)).join(", ")}) ORDER BY origin, destination`;
 
 const wranglerRowsSchema = z.array(
   z.object({

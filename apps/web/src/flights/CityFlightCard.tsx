@@ -1,7 +1,9 @@
 import {
   type DailyFlightItem,
+  DEAL_SIGNAL_MIN_PCT,
   getAirlineCardName,
   type Language,
+  STEAL_MIN_PCT,
   type TripComAffiliateConfig,
 } from "@split/shared";
 import { ArrowUpRight, ChevronDown, ChevronUp, Flame } from "lucide-react";
@@ -21,9 +23,8 @@ import {
 /** Expanded cards list this many fares (cheapest first); the rest sit behind `看全部 N 筆`. */
 const COLLAPSED_FARES = 5;
 
-/** Discount display: stamp from 40%, plain `省 X%` for 15-39%, nothing below 15%. */
-const STAMP_MIN_PCT = 40;
-const SIGNAL_MIN_PCT = 15;
+const STAMP_MIN_PCT = STEAL_MIN_PCT;
+const SIGNAL_MIN_PCT = DEAL_SIGNAL_MIN_PCT;
 
 export function routeText(item: DailyFlightItem): string {
   return `${item.origin} ⇄ ${item.dest}`;

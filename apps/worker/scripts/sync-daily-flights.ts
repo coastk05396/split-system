@@ -39,15 +39,14 @@ async function main(): Promise<void> {
   installTsExtensionHook();
   const {
     collectDailyFlights,
-    FARE_RETENTION_MS,
     formatDailyFlightsSyncSql,
     logDailyFlightsSummary,
     mergeRetainedDailyFlights,
+    parseWranglerDailyFlights,
+    retainedDailyFlightsSql,
   } = await import("../src/flights/pipeline.ts");
   const { serpApiFlightSource } = await import("../src/flights/serpapi.ts");
   const { freshBaselinesSql, parseWranglerBaselines } = await import("../src/flights/baselines.ts");
-  const { dealTagSchema, flightOriginSchema } = await import("@split/shared/flights");
-  const { z } = await import("zod");
   type BaselinePriceRange = import("../src/flights/baselines.ts").BaselinePriceRange;
   type DailyFlightRow = import("../src/flights/pipeline.ts").DailyFlightRow;
 
@@ -112,26 +111,6 @@ async function main(): Promise<void> {
     exit(1);
   }
 
-  const existingRowsSchema = z.array(
-    z.object({
-      results: z.array(
-        z.object({
-          id: z.string(),
-          digest_date: z.string(),
-          origin: flightOriginSchema,
-          destination: z.string(),
-          out_date: z.string(),
-          in_date: z.string(),
-          price_twd: z.number(),
-          discount_pct: z.number(),
-          tag: dealTagSchema,
-          airlines_json: z.string(),
-          transfers: z.number(),
-          created_at: z.number(),
-        }),
-      ),
-    }),
-  );
   const readExistingRows = async (): Promise<DailyFlightRow[]> => {
     try {
       const { stdout } = await execFileAsync("pnpm", [
@@ -143,25 +122,9 @@ async function main(): Promise<void> {
         ...targetFlags,
         "--json",
         "--command",
-        `SELECT id, digest_date, origin, destination, out_date, in_date, price_twd, discount_pct, tag, airlines_json, transfers, created_at FROM daily_flights WHERE created_at >= ${String(Math.trunc(now - FARE_RETENTION_MS))}`,
+        retainedDailyFlightsSql(now),
       ]);
-      return existingRowsSchema
-        .parse(JSON.parse(stdout))
-        .flatMap((r) => r.results)
-        .map((r) => ({
-          id: r.id,
-          digestDate: r.digest_date,
-          origin: r.origin,
-          destination: r.destination,
-          outDate: r.out_date,
-          inDate: r.in_date,
-          priceTwd: r.price_twd,
-          discountPct: r.discount_pct,
-          tag: r.tag,
-          airlinesJson: r.airlines_json,
-          transfers: r.transfers,
-          createdAt: r.created_at,
-        }));
+      return parseWranglerDailyFlights(stdout);
     } catch (error) {
       if (!dryRun) throw error;
       console.warn("Could not read existing daily_flights from D1; dry run skips 72h merge.");

@@ -1,4 +1,5 @@
 import {
+  DEAL_SIGNAL_MIN_PCT,
   FLIGHT_ORIGINS,
   getDefaultDailyFlights,
   getDestinationMeta,
@@ -94,7 +95,10 @@ export async function listDailyFlights(db: Db, now: number): Promise<DailyFlight
   const served: readonly string[] = FLIGHT_ORIGINS;
   const upcomingRows = withinDepartureWindow(
     rows.filter(
-      (row) => served.includes(row.origin) && row.tag !== "normal" && row.discountPct >= 15,
+      (row) =>
+        served.includes(row.origin) &&
+        row.tag !== "normal" &&
+        row.discountPct >= DEAL_SIGNAL_MIN_PCT,
     ),
     today,
   );

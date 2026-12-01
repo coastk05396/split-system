@@ -52,9 +52,18 @@ test.describe("Daily Flights board (desktop)", () => {
   test("collapsed cards in a row share a height; an open card's neighbour keeps its own", async ({
     page,
   }) => {
+    // Give Seattle an intrinsically taller collapsed header so equality with Saipan proves grid row stretch.
+    await page
+      .locator(".flight-card")
+      .filter({ hasText: "西雅圖" })
+      .locator(".flight-head")
+      .evaluate((el) => {
+        (el as HTMLElement).style.minHeight = "112px";
+      });
     let seattle = await cardBox(page, "西雅圖");
     await expect(async () => {
       seattle = await cardBox(page, "西雅圖");
+      expect(seattle.bottom - seattle.top).toBeGreaterThanOrEqual(112);
       expect(await cardBox(page, "塞班")).toEqual(seattle);
     }).toPass();
 
