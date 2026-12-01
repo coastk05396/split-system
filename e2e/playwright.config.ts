@@ -22,6 +22,7 @@ export default defineConfig({
         "**/golden-paths.spec.ts",
         "**/live-sync.spec.ts",
         "**/flights-board.spec.ts",
+        "**/offers-board.spec.ts",
         "**/merge.spec.ts",
       ],
       use: {
