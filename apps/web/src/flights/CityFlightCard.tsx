@@ -215,12 +215,6 @@ export function CityFlightCard({
   const { cheapest, fares } = group;
   const dest = flightDestinationLabel(cheapest, lang);
   const shown = showAll ? fares : fares.slice(0, COLLAPSED_FARES);
-  // Nonstop Fare (ADR 0016): the cheapest 0-stop fare, when the card leads with a connection and it
-  // costs at most 20% more (`fares` is price-ascending, so the first match is the cheapest).
-  const nonstop =
-    cheapest.transfers > 0
-      ? fares.find((f) => f.transfers === 0 && f.priceTwd * 5 <= cheapest.priceTwd * 6)
-      : undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -323,29 +317,6 @@ export function CityFlightCard({
           </span>
         </button>
       </h2>
-
-      {nonstop !== undefined && (
-        <FlightBookAnchor
-          item={nonstop}
-          lang={lang}
-          affiliate={affiliate}
-          nonstopOnly
-          className="-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pr-4 pb-3 pl-[66px] text-[13px] leading-[18px] transition-colors hover:bg-fl-ink/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fl-green"
-        >
-          <span className="font-bold whitespace-nowrap text-fl-green">
-            {t("flights.badge.direct")}
-          </span>{" "}
-          <span className="font-fl-mono font-semibold whitespace-nowrap text-fl-ink tabular-nums">
-            NT${nonstop.priceTwd.toLocaleString("en-US")}
-          </span>{" "}
-          <DealBadge item={nonstop} size="row" variant="stamp" />
-          <ArrowUpRight
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-fl-green"
-            strokeWidth={2.2}
-          />
-        </FlightBookAnchor>
-      )}
 
       <div
         id={panelId}

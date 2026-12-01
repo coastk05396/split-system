@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// Layout a jsdom test cannot see: the board's desktop grid and the Nonstop Fare line, on a fixed board.
+// Layout a jsdom test cannot see: the board's desktop grid, card stub badge alignment, and phone geometry.
 const fare = (
   id: string,
   dest: string,
@@ -52,7 +52,6 @@ test.describe("Daily Flights board (desktop)", () => {
   test("collapsed cards in a row share a height; an open card's neighbour keeps its own", async ({
     page,
   }) => {
-    // Seattle's Nonstop Fare line makes it the taller card; Saipan beside it stretches to match.
     let seattle = await cardBox(page, "西雅圖");
     await expect(async () => {
       seattle = await cardBox(page, "西雅圖");
@@ -65,23 +64,6 @@ test.describe("Daily Flights board (desktop)", () => {
       expect(saipanOpen.bottom).toBeGreaterThan(seattle.bottom);
       expect(await cardBox(page, "西雅圖")).toEqual(seattle);
     }).toPass();
-  });
-
-  test("the Nonstop Fare line opens Trip.com filtered to nonstop flights on its own dates", async ({
-    page,
-  }) => {
-    const href = await page.getByRole("link", { name: /^直飛 NT\$22,654/ }).getAttribute("href");
-    const url = new URL(href ?? "", page.url());
-    expect(url.origin).toBe(new URL(page.url()).origin);
-    expect(url.pathname).toBe("/api/v1/flights/go");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      origin: "TPE",
-      dest: "SEA",
-      outDate: "2027-02-18",
-      inDate: "2027-02-24",
-      lang: "zh-TW",
-      nonstopOnly: "1",
-    });
   });
 
   test("the stub deal badge aligns on the chevron line, distinguishes 39% vs 40% styles, and card entrance plays per visit only", async ({

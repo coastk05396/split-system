@@ -710,13 +710,14 @@ describe("daily flights page", () => {
     expect(rowsOf(cityHeadings()[0] as HTMLElement)[0]).toHaveTextContent("1 stop");
   });
 
-  describe("Nonstop Fare line on a City Card", () => {
+  describe("retired Nonstop Fare sub-line on a City Card", () => {
     const sea = (id: string, over: Partial<DailyFlightItem> & Pick<DailyFlightItem, "priceTwd">) =>
       fare(id, { dest: "SEA", region: "longhaul", ...over });
-    /** Seattle's cheapest has a stop; its nonstop fare is NT$730 dearer, on dates of its own. */
     const SEATTLE = [
       sea("sea-1stop", {
         priceTwd: 21924,
+        discountPct: 29,
+        tag: "below_market",
         transfers: 1,
         outDate: "2026-12-10",
         inDate: "2026-12-15",
@@ -728,67 +729,20 @@ describe("daily flights page", () => {
         outDate: "2027-01-12",
         inDate: "2027-01-19",
       }),
-      sea("sea-nonstop-dearer", { priceTwd: 23000, outDate: "2027-02-01", inDate: "2027-02-08" }),
     ];
     const cardOf = (heading: HTMLElement) => heading.closest(".flight-card") as HTMLElement;
-    const nonstopLink = (card: HTMLElement) =>
-      within(card).queryByRole("link", { name: /^(直飛|Nonstop) NT\$/ });
 
-    it("shows 直飛 NT$x with its Deal Signal on a collapsed card whose cheapest fare has stops, opening Trip.com on that fare's own dates", async () => {
-      const { api } = setup();
-      setItems(api, SEATTLE);
-      const card = cardOf((await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement);
-      const link = nonstopLink(card);
-      expect(link).not.toBeNull();
-      expect(link).toHaveTextContent(/^直飛 NT\$22,654 ?省 20%$/);
-      // Outside the header toggle: a link of its own, not nested in the button
-      expect(link?.closest("button")).toBeNull();
-      const url = new URL(link?.getAttribute("href") ?? "", "https://split.test");
-      expect(url.pathname).toBe("/api/v1/flights/go");
-      expect(Object.fromEntries(url.searchParams)).toEqual({
-        origin: "TPE",
-        dest: "SEA",
-        outDate: "2027-01-12",
-        inDate: "2027-01-19",
-        lang: "zh-TW",
-        // Trip.com opens filtered to nonstop flights; the card's other fare links stay unfiltered.
-        nonstopOnly: "1",
-      });
-    });
-
-    it.each([
-      [
-        "the cheapest fare is already nonstop",
-        [sea("a", { priceTwd: 20000 }), sea("b", { priceTwd: 21000 })],
-      ],
-      [
-        "no fare is nonstop",
-        [sea("a", { priceTwd: 20000, transfers: 1 }), sea("b", { priceTwd: 21000, transfers: 2 })],
-      ],
-      [
-        "the nonstop fare costs over 20% more",
-        [sea("a", { priceTwd: 20000, transfers: 1 }), sea("b", { priceTwd: 24001 })],
-      ],
-    ])("shows no nonstop line when %s", async (_, items) => {
-      const { api } = setup();
-      setItems(api, items);
-      const card = cardOf((await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement);
-      expect(nonstopLink(card)).toBeNull();
-      expect(within(card).getByRole("heading", { level: 2 })).not.toHaveTextContent(/直飛|Nonstop/);
-    });
-
-    it("labels the line Nonstop NT$x in English", async () => {
+    it("does not render a separate 直飛 NT$ sub-line outside the toggle, keeping the nonstop fare inside the expanded rows", async () => {
       const user = userEvent.setup();
       const { api } = setup();
       setItems(api, SEATTLE);
-      await screen.findAllByRole("heading", { level: 2 });
-      await user.click(screen.getByRole("button", { name: "切換為英文" }));
-      await screen.findByRole("heading", { level: 1, name: "Where to fly today?" });
-      const link = nonstopLink(cardOf(cityHeadings()[0] as HTMLElement));
-      expect(link).toHaveTextContent(/^Nonstop NT\$22,654 ?Save 20%$/);
-      expect(
-        new URL(link?.getAttribute("href") ?? "", "https://split.test").searchParams.get("lang"),
-      ).toBe("en");
+      const heading = (await screen.findAllByRole("heading", { level: 2 }))[0] as HTMLElement;
+      const card = cardOf(heading);
+      expect(within(card).queryByRole("link", { name: /^(直飛|Nonstop) NT\$/ })).toBeNull();
+      await user.click(within(heading).getByRole("button"));
+      expect(rowsOf(card)).toHaveLength(2);
+      expect(rowsOf(card)[1]).toHaveTextContent("直飛");
+      expect(rowsOf(card)[1]).toHaveTextContent("NT$22,654");
     });
   });
 
