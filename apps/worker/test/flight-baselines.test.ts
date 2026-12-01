@@ -4,10 +4,12 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import {
+  baselinesBeforeSql,
   CORE_BASELINE_ROUTES,
   fetchTypicalRanges,
   formatBaselineSql,
   freshBaselinesSql,
+  parseWranglerBaselineRoutes,
   parseWranglerBaselines,
   staleBaselineRoutes,
 } from "../src/flights/baselines.js";
@@ -108,11 +110,17 @@ async function stored() {
   return results;
 }
 
-async function seed(origin: string, destination: string, low: number, fetchedAt: number) {
+async function seed(
+  origin: string,
+  destination: string,
+  low: number,
+  fetchedAt: number,
+  high = low * 2,
+) {
   await env.DB.prepare(
     "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES (?, ?, ?, ?, ?)",
   )
-    .bind(origin, destination, low, low * 2, fetchedAt)
+    .bind(origin, destination, low, high, fetchedAt)
     .run();
 }
 
@@ -151,44 +159,50 @@ describe("typical-low Baselines", () => {
     vi.restoreAllMocks();
   });
 
-  it("scores each fare against typicalLowTwd via (origin, destination), then (TPE, destination), and shows no Deal Signal with neither", async () => {
-    await seed("KHH", "KIX", 20_000, clock.now - DAY);
-    await seed("TPE", "FUK", 12_000, clock.now - DAY);
-    await seed("TPE", "OKA", 10_000, clock.now - DAY);
-    await seed("TPE", "CTS", 10_000, clock.now - DAY); // range [10_000, 20_000]
-    await seed("KHH", "OKA", 99_999, clock.now - 31 * DAY); // expired: ignored, TPE-OKA applies
+  it("scores each fare against midpoint via (origin, destination) then (TPE, destination), and admits only >=15% below midpoint and strictly below typicalLowTwd", async () => {
+    await seed("KHH", "KIX", 16_000, clock.now - DAY, 24_000); // mid 20,000
+    await seed("TPE", "FUK", 10_000, clock.now - DAY, 14_000); // mid 12,000
+    await seed("TPE", "OKA", 8_000, clock.now - DAY, 12_000); // mid 10,000
+    await seed("TPE", "CTS", 10_000, clock.now - DAY, 20_000); // mid 15,000
+    await seed("TPE", "NGO", 9_000, clock.now - DAY, 11_000); // mid 10,000
+    await seed("KHH", "OKA", 99_999, clock.now - 31 * DAY, 199_998); // expired: ignored, TPE-OKA applies
     stubSerpApi({
       explore: () => [
-        { origin: "KHH", dest: "KIX", price: 5_000 }, // own range: 75% off 20,000
-        { origin: "KHH", dest: "FUK", price: 9_000 }, // no KHH range: TPE-FUK 12,000 -> 25%
-        { origin: "KHH", dest: "OKA", price: 7_000 }, // expired own range: TPE-OKA 10,000 -> 30% steal
-        { origin: "TPE", dest: "CTS", price: 12_000 }, // inside typical range [10k, 20k]: no discount
-        { origin: "TPE", dest: "NRT", price: 30_000 }, // no Baseline: no discount
+        { origin: "KHH", dest: "KIX", price: 5_000 }, // own range: 75% off 20k mid -> steal
+        { origin: "KHH", dest: "FUK", price: 9_000 }, // no KHH range: TPE-FUK [10k,14k] mid 12k -> 25% below_market
+        { origin: "KHH", dest: "OKA", price: 6_000 }, // expired own range: TPE-OKA [8k,12k] mid 10k -> 40% steal
+        { origin: "TPE", dest: "CTS", price: 10_000 }, // at typicalLowTwd (even though 33% below 15k mid): gated out
+        { origin: "TPE", dest: "NGO", price: 8_600 }, // < 9k low, but only 14% off 10k mid: gated out
+        { origin: "TPE", dest: "NRT", price: 30_000 }, // no Baseline: gated out
       ],
     });
     await sync(EXPLORE_ONLY);
 
-    const { items } = await board();
+    const { items, isFallback } = await board();
+    expect(isFallback).toBe(false);
+    expect(items.map((i) => `${i.origin}-${i.dest}`).sort()).toEqual([
+      "KHH-FUK",
+      "KHH-KIX",
+      "KHH-OKA",
+    ]);
     expect(discountOf(items, "KHH", "KIX")).toMatchObject({ discountPct: 75, tag: "steal" });
     expect(discountOf(items, "KHH", "FUK")).toMatchObject({ discountPct: 25, tag: "below_market" });
-    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 30, tag: "steal" });
-    expect(discountOf(items, "TPE", "CTS")).toMatchObject({ discountPct: 0, tag: "normal" });
-    expect(discountOf(items, "TPE", "NRT")).toMatchObject({ discountPct: 0, tag: "normal" });
+    expect(discountOf(items, "KHH", "OKA")).toMatchObject({ discountPct: 40, tag: "steal" });
   });
 
-  it("admits TPE and KHH fares whatever their Deal Signal", async () => {
-    await seed("TPE", "OKA", 10_000, clock.now - DAY);
+  it("drops fares without a Baseline or outside the deal gate while marking the run completed", async () => {
+    await seed("TPE", "OKA", 10_000, clock.now - DAY, 14_000);
     stubSerpApi({
       explore: () => [
-        { origin: "KHH", dest: "HND", price: 30_000 }, // no Baseline: still admitted
-        { origin: "TPE", dest: "OKA", price: 30_000 }, // above its Baseline: still admitted
+        { origin: "KHH", dest: "HND", price: 30_000 }, // no Baseline: dropped
+        { origin: "TPE", dest: "OKA", price: 10_000 }, // at typicalLowTwd: dropped
       ],
     });
     await sync(EXPLORE_ONLY);
 
-    const { items } = await board();
-    expect(items.map((i) => `${i.origin}-${i.dest}`).sort()).toEqual(["KHH-HND", "TPE-OKA"]);
-    expect(discountOf(items, "KHH", "HND")).toMatchObject({ discountPct: 0, tag: "normal" });
+    const res = await board();
+    expect(res.isFallback).toBe(false);
+    expect(res.items).toEqual([]);
   });
 
   it("spends no Baseline requests without a Baseline key: the Explore roles still run", async () => {
@@ -221,10 +235,10 @@ describe("typical-low Baselines", () => {
     expect(await stored()).toEqual([
       { origin: "TPE", destination: "NRT", low: 8_400, high: 15_500, at: clock.now },
     ]);
-    // 6,000 against a typical low of 8,400: 29% off.
+    // 6,000 against midpoint 11,950 (range [8,400, 15,500]): 50% off -> steal.
     expect(discountOf((await board()).items, "TPE", "NRT")).toMatchObject({
-      discountPct: 29,
-      tag: "below_market",
+      discountPct: 50,
+      tag: "steal",
     });
   });
 
@@ -260,12 +274,13 @@ describe("typical-low Baselines", () => {
       typical: () => answers[n++],
     });
     await sync(ALL_KEYS);
-    expect(await stored()).toEqual([]);
     await sync(ALL_KEYS, clock.now + DAY);
     expect(await stored()).toEqual([]);
     expect(flightsCalls).toHaveLength(2);
-    // No Deal Signal meanwhile; the run itself still completed.
-    expect((await board()).items.length).toBeGreaterThan(0);
+    // Without a Baseline, the fare is gated out, while the run itself still completes.
+    const res = await board(clock.now + DAY);
+    expect(res.isFallback).toBe(false);
+    expect(res.items).toEqual([]);
   });
 
   it("stops asking once the Baseline key is refused, and the run still completes without it", async () => {
@@ -284,7 +299,9 @@ describe("typical-low Baselines", () => {
     await sync(ALL_KEYS);
     expect(exploreCalls()).toBe(16); // 8 short + 8 long (no long2 key)
     expect(flightsCalls).toHaveLength(1);
-    expect((await board()).items.length).toBe(3);
+    const res = await board();
+    expect(res.isFallback).toBe(false);
+    expect(res.items).toEqual([]);
     expect(await stored()).toEqual([]);
     expect(logged.join("\n")).not.toMatch(/baseline-key|short-key|long-key/);
   });
@@ -475,8 +492,23 @@ describe("Baseline seed", () => {
     const { results } = await env.DB.prepare(freshBaselinesSql(now)).all();
     // wrangler `d1 execute --json` prints an array of statement results.
     const parsed = parseWranglerBaselines(JSON.stringify([{ results, success: true }]));
-    expect([...parsed]).toEqual([["TPE-NRT", 8_000]]);
+    expect([...parsed]).toEqual([["TPE-NRT", { typicalLowTwd: 8_000, typicalHighTwd: 15_500 }]]);
     expect(parseWranglerBaselines(JSON.stringify([{ results: [], success: true }])).size).toBe(0);
+  });
+
+  it("selects active-origin Baselines fetched before a cutoff date for --before backfill", async () => {
+    await env.DB.prepare("DELETE FROM flight_baselines").run();
+    const cutoff = Date.parse("2026-11-29T00:00:00Z");
+    await env.DB.prepare(
+      "INSERT INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','NRT',8000,15500,?), ('KHH','KIX',7000,14000,?), ('TSA','HND',15000,25000,?), ('TPE','ICN',9000,16000,?)",
+    )
+      .bind(cutoff - 1, cutoff - 86_400_000, cutoff - 1, cutoff)
+      .run();
+    const { results } = await env.DB.prepare(baselinesBeforeSql(cutoff)).all();
+    expect(parseWranglerBaselineRoutes(JSON.stringify([{ results, success: true }]))).toEqual([
+      { origin: "KHH", dest: "KIX" },
+      { origin: "TPE", dest: "NRT" },
+    ]);
   });
 
   it("rejects a non-finite value instead of writing invalid SQL", () => {

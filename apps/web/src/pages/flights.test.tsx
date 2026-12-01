@@ -474,11 +474,11 @@ describe("daily flights page", () => {
   it.each([
     [14, false],
     [15, true],
-    [29, true],
-    [30, true],
+    [39, true],
+    [40, true],
     [70, true],
   ] as const)(
-    "renders a Deal Signal on the card stub from 15%% (%i%% -> %s)",
+    "renders a Deal Signal on the card stub from 15%% (%i%% -> %s) with steal stamp from 40%%",
     async (pct, visible) => {
       const { api } = setup();
       setItems(api, [
@@ -486,7 +486,7 @@ describe("daily flights page", () => {
           dest: "NRT",
           priceTwd: 3000,
           discountPct: pct,
-          tag: pct >= 30 ? "steal" : pct >= 15 ? "below_market" : "normal",
+          tag: pct >= 40 ? "steal" : pct >= 15 ? "below_market" : "normal",
         }),
       ]);
       await screen.findAllByRole("heading", { level: 2 });
@@ -495,32 +495,38 @@ describe("daily flights page", () => {
         expect(cardToggle).not.toHaveTextContent(/省|%/);
         return;
       }
-      expect(within(cardToggle).getByText(`省 ${String(pct)}%`)).toBeVisible();
+      const badge = within(cardToggle).getByText(`省 ${String(pct)}%`);
+      expect(badge).toBeVisible();
+      if (pct >= 40) {
+        expect(badge).toHaveClass("flight-stamp");
+      } else {
+        expect(badge).not.toHaveClass("flight-stamp");
+      }
     },
   );
 
-  it("applies the 15% threshold on expanded rows too", async () => {
+  it("applies the 15% and 40% thresholds on expanded rows too", async () => {
     const user = userEvent.setup();
     const { api } = setup();
     setItems(
       api,
-      [70, 30, 29, 15, 14].map((pct, i) =>
+      [70, 40, 39, 15, 14].map((pct, i) =>
         fare(`r${String(pct)}`, {
           dest: "ICN",
           region: "kr",
           priceTwd: 4000 + i * 100,
           discountPct: pct,
-          tag: pct >= 30 ? "steal" : pct >= 15 ? "below_market" : "normal",
+          tag: pct >= 40 ? "steal" : pct >= 15 ? "below_market" : "normal",
         }),
       ),
     );
     await screen.findAllByRole("heading", { level: 2 });
     await user.click(within(cityHeadings()[0] as HTMLElement).getByRole("button"));
     const rows = rowsOf(cityHeadings()[0] as HTMLElement);
-    expect(within(rows[0] as HTMLElement).getByText("省 70%")).toBeVisible();
-    expect(within(rows[1] as HTMLElement).getByText("省 30%")).toBeVisible();
-    expect(within(rows[2] as HTMLElement).getByText("省 29%")).toBeVisible();
-    expect(within(rows[3] as HTMLElement).getByText("省 15%")).toBeVisible();
+    expect(within(rows[0] as HTMLElement).getByText("省 70%")).toHaveClass("flight-stamp");
+    expect(within(rows[1] as HTMLElement).getByText("省 40%")).toHaveClass("flight-stamp");
+    expect(within(rows[2] as HTMLElement).getByText("省 39%")).not.toHaveClass("flight-stamp");
+    expect(within(rows[3] as HTMLElement).getByText("省 15%")).not.toHaveClass("flight-stamp");
     expect(rows[4]).not.toHaveTextContent("省");
   });
 

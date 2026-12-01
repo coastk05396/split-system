@@ -52,26 +52,48 @@ describe("flights domain helpers", () => {
     }
   });
 
-  it("scores the discount against the typical low price and tiers it at 30% and 15%", () => {
-    expect(computeDealSignal(7000, 10000)).toEqual({ discountPct: 30, tag: "steal" });
-    expect(computeDealSignal(6900, 10000)).toEqual({ discountPct: 31, tag: "steal" });
-    expect(computeDealSignal(2500, 10000)).toEqual({ discountPct: 75, tag: "steal" });
-    expect(computeDealSignal(7100, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
-    expect(computeDealSignal(8500, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
-    expect(computeDealSignal(8600, 10000)).toEqual({ discountPct: 14, tag: "normal" });
-    expect(computeDealSignal(9500, 10000)).toEqual({ discountPct: 5, tag: "normal" });
+  it("gates on strictly below typicalLowTwd, scores midpoint savings, and tiers steal at 40% and below_market at 15-39%", () => {
+    // Range [8000, 12000] -> midpoint 10000
+    expect(computeDealSignal(6000, 8000, 12000)).toEqual({ discountPct: 40, tag: "steal" });
+    expect(computeDealSignal(5900, 8000, 12000)).toEqual({ discountPct: 41, tag: "steal" });
+    expect(computeDealSignal(2500, 8000, 12000)).toEqual({ discountPct: 75, tag: "steal" });
+    expect(computeDealSignal(6100, 8000, 12000)).toEqual({
+      discountPct: 39,
+      tag: "below_market",
+    });
+    expect(computeDealSignal(7999, 8000, 12000)).toEqual({
+      discountPct: 20,
+      tag: "below_market",
+    });
+    // Wide range [6000, 14000] -> midpoint 10000: 5999 is strictly below low and 40% below midpoint; 6000 is gated out
+    expect(computeDealSignal(5999, 6000, 14000)).toEqual({ discountPct: 40, tag: "steal" });
+    expect(computeDealSignal(6000, 6000, 14000)).toEqual({ discountPct: 0, tag: "normal" });
+    // Narrow range [9000, 11000] -> midpoint 10000: 8500 is 15%, 8600 is 14% (normal)
+    expect(computeDealSignal(8500, 9000, 11000)).toEqual({
+      discountPct: 15,
+      tag: "below_market",
+    });
+    expect(computeDealSignal(8600, 9000, 11000)).toEqual({ discountPct: 14, tag: "normal" });
   });
 
-  it("rounds the discount and tiers from the rounded value the traveler sees", () => {
-    expect(computeDealSignal(7050, 10000)).toEqual({ discountPct: 30, tag: "steal" }); // 29.5% shows 30%
-    expect(computeDealSignal(7051, 10000)).toEqual({ discountPct: 29, tag: "below_market" });
-    expect(computeDealSignal(8549, 10000)).toEqual({ discountPct: 15, tag: "below_market" });
+  it("rounds the midpoint discount and tiers from the rounded value the traveler sees", () => {
+    expect(computeDealSignal(6050, 8000, 12000)).toEqual({ discountPct: 40, tag: "steal" }); // 39.5% rounds to 40%
+    expect(computeDealSignal(6051, 8000, 12000)).toEqual({
+      discountPct: 39,
+      tag: "below_market",
+    });
+    expect(computeDealSignal(8549, 9000, 11000)).toEqual({
+      discountPct: 15,
+      tag: "below_market",
+    });
+    expect(computeDealSignal(8551, 9000, 11000)).toEqual({ discountPct: 14, tag: "normal" });
   });
 
-  it("never shows a negative discount, and has none at or above the typical low or without a usable low", () => {
-    expect(computeDealSignal(11000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
-    expect(computeDealSignal(10000, 10000)).toEqual({ discountPct: 0, tag: "normal" });
-    expect(computeDealSignal(5000, 0)).toEqual({ discountPct: 0, tag: "normal" });
+  it("never shows a negative discount, and returns 0/normal at or above typicalLowTwd or with invalid bounds", () => {
+    expect(computeDealSignal(11000, 8000, 12000)).toEqual({ discountPct: 0, tag: "normal" });
+    expect(computeDealSignal(8000, 8000, 12000)).toEqual({ discountPct: 0, tag: "normal" });
+    expect(computeDealSignal(5000, 0, 12000)).toEqual({ discountPct: 0, tag: "normal" });
+    expect(computeDealSignal(5000, 12000, 8000)).toEqual({ discountPct: 0, tag: "normal" });
   });
 
   it("matches overlapping 2026 and 2027 Taiwan public holidays", () => {

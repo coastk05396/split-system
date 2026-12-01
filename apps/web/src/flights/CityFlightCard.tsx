@@ -21,8 +21,8 @@ import {
 /** Expanded cards list this many fares (cheapest first); the rest sit behind `看全部 N 筆`. */
 const COLLAPSED_FARES = 5;
 
-/** Discount display: stamp from 30%, plain `省 X%` for 15-29%, nothing below 15%. */
-const STAMP_MIN_PCT = 30;
+/** Discount display: stamp from 40%, plain `省 X%` for 15-39%, nothing below 15%. */
+const STAMP_MIN_PCT = 40;
 const SIGNAL_MIN_PCT = 15;
 
 export function routeText(item: DailyFlightItem): string {

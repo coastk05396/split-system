@@ -140,12 +140,27 @@ async function board(now = clock.now): Promise<DailyFlightsResponse> {
   return res.json<DailyFlightsResponse>();
 }
 
+async function seedAllTpeBaselines(
+  fetchedAt = clock.now,
+  low = 100_000,
+  high = 200_000,
+): Promise<void> {
+  const values = DESTINATION_CATALOG.map(
+    (d) => `('TPE','${d.airport}',${String(low)},${String(high)},${String(fetchedAt)})`,
+  ).join(",");
+  await env.DB.prepare(
+    `INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ${values}`,
+  ).run();
+}
+
 describe("SerpApi Explore daily sync through the Worker cron", () => {
   // The 08:00 Taipei run time; the board window is 2026-11-17 .. 2027-05-16.
   beforeEach(async () => {
     clock.now = Date.parse("2026-11-16T00:00:00Z");
     await env.DB.prepare("DELETE FROM daily_flights").run();
     await env.DB.prepare("DELETE FROM daily_flights_runs").run();
+    await env.DB.prepare("DELETE FROM flight_baselines").run();
+    await seedAllTpeBaselines();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -550,9 +565,10 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
         expect(
           items.map((i) => `${i.dest}:${i.outDate}:${i.priceTwd}:${String(i.transfers)}`).sort(),
         ).toEqual(["SEA:2026-12-05:21924:1", "SEA:2026-12-05:22654:0"]);
-        // round((30000 - price) / 30000 * 100)
-        expect(items.map((i) => i.discountPct).sort()).toEqual([24, 27]);
+        // midpoint 35,000 (range [30k, 40k]): round((35000 - price) / 35000 * 100)
+        expect(items.map((i) => i.discountPct).sort()).toEqual([35, 37]);
         expect(new Set(items.map((i) => i.id)).size).toBe(2);
+        await seedAllTpeBaselines();
       });
 
       it("shows a nonstop fare once when a connecting query already priced the same nonstop fare", async () => {
@@ -565,11 +581,18 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
     });
   });
 
-  it("admits every in-catalog round-trip fare from tomorrow to 6 months out under 3 stops, whatever its discount", async () => {
+  it("admits qualifying discounted round-trip fares from tomorrow to 6 months out under 3 stops, and drops undiscounted or non-curated fares", async () => {
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO flight_baselines (origin, destination, typical_low_twd, typical_high_twd, fetched_at) VALUES ('TPE','NRT',10000,20000,?)",
+    )
+      .bind(clock.now)
+      .run();
+    await env.DB.prepare("DELETE FROM flight_baselines WHERE destination = 'CNX'").run();
     stubSerpApi((c) =>
       c.departure === "TPE" && c.arrival === null && c.month === null
         ? [
-            { dest: "NRT", price: 30000, out: OUT }, // far above the typical price: 0% off, still admitted
+            { dest: "NRT", price: 30000, out: OUT }, // above typical range: gated out
+            { dest: "CNX", price: 3000, out: OUT }, // no Baseline: gated out
             { dest: "OKA", price: 3000, out: "2026-11-17" }, // tomorrow, inclusive
             { dest: "KIX", price: 6000, out: "2027-05-16", stops: 2 }, // last day, 2 stops
             { dest: "HND", price: 5000, out: "2026-11-16" }, // today
@@ -585,10 +608,10 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
 
     const { items, isFallback } = await board();
     expect(isFallback).toBe(false);
-    expect(items.map((i) => i.dest).sort()).toEqual(["KIX", "NRT", "OKA"]);
-    const nrt = items.find((i) => i.dest === "NRT");
-    expect(nrt).toMatchObject({ origin: "TPE", priceTwd: 30000, discountPct: 0 });
-    expect(nrt?.inDate).toBe(addDaysIso(OUT, 5));
+    expect(items.map((i) => i.dest).sort()).toEqual(["KIX", "OKA"]);
+    const oka = items.find((i) => i.dest === "OKA");
+    expect(oka).toMatchObject({ origin: "TPE", priceTwd: 3000 });
+    expect(oka?.inDate).toBe("2026-11-22");
   });
 
   it("covers TPE, KHH and every long-haul region in one board", async () => {
@@ -658,8 +681,7 @@ describe("SerpApi Explore daily sync through the Worker cron", () => {
       ["ADL", "ATL", "BNE", "BOS", "CBR", "CUN", "LAS", "MEX", "WLG", "YYZ", "ZQN"].sort(),
     );
     expect(new Set(items.map((i) => i.region))).toEqual(new Set(["longhaul"]));
-    // no Baseline, so no discount, but every fare is still served
-    expect(items.every((i) => i.discountPct === 0)).toBe(true);
+    expect(items.every((i) => i.discountPct >= 15)).toBe(true);
   });
 
   it("puts fares to the nonstop-catalog airports (#220) on the board as long-haul fares", async () => {
@@ -965,6 +987,8 @@ describe("daily flights API", () => {
     clock.now = Date.parse("2026-11-16T00:00:00Z");
     await env.DB.prepare("DELETE FROM daily_flights").run();
     await env.DB.prepare("DELETE FROM daily_flights_runs").run();
+    await env.DB.prepare("DELETE FROM flight_baselines").run();
+    await seedAllTpeBaselines();
   });
 
   const candidate = (
@@ -1178,7 +1202,9 @@ describe("manual sync SQL", () => {
     );
     const source = serpApiFlightSource(EXPLORE_KEYS, stubbedFetch);
 
-    const collected = await collectDailyFlights(source, cronNow);
+    const collected = await collectDailyFlights(source, cronNow, () =>
+      Promise.resolve(new Map([["TPE-OKA", { typicalLowTwd: 8_000, typicalHighTwd: 12_000 }]])),
+    );
     expect(collected.completed).toBe(true);
     expect(collected.upstreamCalls).toBe(24); // 8 short + 8 long + 8 long2
     expect(collected.items.map((i) => i.origin).sort()).toEqual(["KHH", "TPE"]);

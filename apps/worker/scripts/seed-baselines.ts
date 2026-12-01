@@ -35,10 +35,12 @@ registerHooks({
 
 async function main(): Promise<void> {
   const {
+    baselinesBeforeSql,
     CORE_BASELINE_ROUTES,
     fetchTypicalRanges,
     formatBaselineSql,
     freshBaselinesSql,
+    parseWranglerBaselineRoutes,
     parseWranglerBaselines,
     staleBaselineRoutes,
   } = await import("../src/flights/baselines.ts");
@@ -46,6 +48,12 @@ async function main(): Promise<void> {
   const cliArgs = argv.slice(2);
   const dryRun = cliArgs.includes("--dry-run");
   const remote = cliArgs.includes("--remote");
+  const allFlag = cliArgs.includes("--all");
+  const beforeArg = cliArgs.find((a) => a.startsWith("--before="));
+  if (allFlag && beforeArg !== undefined) {
+    console.error("Cannot combine --all with --before.");
+    exit(1);
+  }
   const envFlagIdx = cliArgs.indexOf("--env");
   const remoteEnv = envFlagIdx >= 0 ? (cliArgs[envFlagIdx + 1] ?? "") : "production";
   if (remoteEnv === "" || remoteEnv.startsWith("-") || (envFlagIdx >= 0 && !remote)) {
@@ -61,7 +69,34 @@ async function main(): Promise<void> {
   const now = Date.now();
   const targetFlags = remote ? ["--remote", "--env", remoteEnv] : ["--local"];
   let routes = CORE_BASELINE_ROUTES;
-  if (!cliArgs.includes("--all")) {
+  if (beforeArg !== undefined) {
+    const beforeDate = beforeArg.slice("--before=".length);
+    const beforeMs = Date.parse(`${beforeDate}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(beforeDate) ||
+      !Number.isFinite(beforeMs) ||
+      new Date(beforeMs).toISOString().slice(0, 10) !== beforeDate
+    ) {
+      console.error("Pass --before=YYYY-MM-DD with a valid calendar date.");
+      exit(1);
+    }
+    const { stdout } = await execFileAsync("pnpm", [
+      "exec",
+      "wrangler",
+      "d1",
+      "execute",
+      "DB",
+      ...targetFlags,
+      "--json",
+      "--command",
+      baselinesBeforeSql(beforeMs),
+    ]);
+    routes = parseWranglerBaselineRoutes(stdout);
+    if (routes.length === 0) {
+      console.info(`No active-origin Baseline fetched before ${beforeDate}; nothing to fetch.`);
+      return;
+    }
+  } else if (!allFlag) {
     const { stdout } = await execFileAsync("pnpm", [
       "exec",
       "wrangler",

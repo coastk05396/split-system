@@ -6,6 +6,7 @@ import {
   type DealTag,
   type FlightOrigin,
 } from "@split/shared/flights";
+import type { BaselinePriceRange } from "./baselines.js";
 
 export interface DailyFlightRow {
   id: string;
@@ -53,19 +54,19 @@ export function taipeiDate(now: number): string {
   return new Date(now + TAIPEI_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Typical lows by `ORIGIN-DEST` for the admitted Routes (D1, topped up upstream), see `scoringBaseline`. */
+/** Typical price ranges by `ORIGIN-DEST` for the scanned Routes (D1, topped up upstream), see `scoringBaseline`. */
 export type ResolveBaselines = (
   routes: { origin: FlightOrigin; dest: string }[],
   digestDate: string,
-) => Promise<ReadonlyMap<string, number>>;
+) => Promise<ReadonlyMap<string, BaselinePriceRange>>;
 
-/** Baseline tiers (ADR 0014, ADR 0018): the Route's own typical low, then the same destination from TPE; with neither, 0 (no Deal Signal). */
+/** Baseline tiers (ADR 0014, ADR 0020): the Route's own typical range, then the same destination from TPE. */
 function scoringBaseline(
-  fares: ReadonlyMap<string, number>,
+  ranges: ReadonlyMap<string, BaselinePriceRange>,
   origin: FlightOrigin,
   dest: string,
-): number {
-  return fares.get(`${origin}-${dest}`) ?? fares.get(`TPE-${dest}`) ?? 0;
+): BaselinePriceRange | undefined {
+  return ranges.get(`${origin}-${dest}`) ?? ranges.get(`TPE-${dest}`);
 }
 
 export interface CollectedDailyFlights {
@@ -191,9 +192,9 @@ export async function collectDailyFlights(
     if (airport !== undefined)
       routes.set(`${c.origin}-${airport}`, { origin: c.origin, dest: airport });
   }
-  const typicalLows =
+  const ranges =
     routes.size === 0 || resolveBaselines === undefined
-      ? new Map<string, number>()
+      ? new Map<string, BaselinePriceRange>()
       : await resolveBaselines([...routes.values()], digestDate);
 
   const rows: DailyFlightRow[] = [];
@@ -201,8 +202,14 @@ export async function collectDailyFlights(
   for (const c of cheapest.values()) {
     const meta = getDestinationMeta(c.dest);
     if (meta === null || c.inDate === null) continue;
-    const baseline = scoringBaseline(typicalLows, c.origin, meta.airport);
-    const { discountPct, tag } = computeDealSignal(c.priceTwd, baseline);
+    const baseline = scoringBaseline(ranges, c.origin, meta.airport);
+    if (baseline === undefined) continue;
+    const { discountPct, tag } = computeDealSignal(
+      c.priceTwd,
+      baseline.typicalLowTwd,
+      baseline.typicalHighTwd,
+    );
+    if (tag === "normal") continue;
     rows.push({
       id: c.id,
       digestDate,
