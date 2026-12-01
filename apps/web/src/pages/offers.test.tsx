@@ -151,7 +151,24 @@ describe("public offers board (/offers)", () => {
     expect(within(dialog).queryByRole("link")).toBeNull();
 
     const dialogBody = within(dialog).getByTestId("offer-dialog-body");
-    expect(dialogBody).toHaveClass("overflow-y-auto", "min-h-0", "flex-1");
+    expect(dialogBody).toHaveClass(
+      "overflow-y-auto",
+      "min-h-0",
+      "flex-1",
+      "focus-visible:outline-2",
+      "focus-visible:outline-offset-2",
+      "focus-visible:outline-fl-green",
+    );
+    expect(dialogBody).toHaveAttribute("tabindex", "0");
+    expect(dialogBody).toHaveAttribute("aria-label", "大杯拿鐵買一送一");
+
+    // Keyboard: Close starts focused, Tab reaches the scrollable body, next Tab wraps back inside dialog
+    const closeBtn = within(dialog).getByRole("button", { name: "關閉優惠券" });
+    expect(closeBtn).toHaveFocus();
+    await user.tab();
+    expect(dialogBody).toHaveFocus();
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
     const dialogImg = dialog.querySelector("img");
     expect(dialogImg).not.toBeNull();
     expect(dialogImg?.parentElement).toHaveClass("shrink-0", "w-full");
@@ -511,6 +528,12 @@ describe("public offers board (/offers)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
+    // Trigger tile was removed, so focus falls back to the active filter button rather than <body>
+    const activeAllFilter = within(screen.getByRole("group", { name: "篩選好康類別" })).getByRole(
+      "button",
+      { name: /全部/ },
+    );
+    expect(activeAllFilter).toHaveFocus();
     await waitFor(() => {
       expect(
         (window.history.state as { offerDialog?: string } | null)?.offerDialog,

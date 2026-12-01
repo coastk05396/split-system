@@ -35,7 +35,10 @@ function OfferCouponBody({ offer, today }: { offer: OfferItem; today: string }) 
 
       <div
         data-testid="offer-dialog-body"
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6 md:py-5"
+        tabIndex={0}
+        role="region"
+        aria-label={offer.title}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fl-green md:px-6 md:py-5"
       >
         <div className="w-full shrink-0 overflow-hidden rounded-2xl border border-fl-hair bg-white p-3">
           {showImage ? (
@@ -87,6 +90,32 @@ function isCouponHistoryEntry(offerId: string): boolean {
   );
 }
 
+function restoreOfferDialogFocus(trigger: HTMLElement | null) {
+  if (trigger !== null && trigger.isConnected) {
+    trigger.focus();
+    return;
+  }
+  const offersFilterLabel = t("offers.filterLabel");
+  const filterGroup = [...document.querySelectorAll<HTMLElement>('[role="group"]')].find(
+    (el) => el.getAttribute("aria-label") === offersFilterLabel,
+  );
+  const activeFilterButton =
+    filterGroup?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? null;
+  if (activeFilterButton !== null) {
+    activeFilterButton.focus();
+    return;
+  }
+
+  const landingOffersLabel = t("landing.offers.title");
+  const landingOffersSection = [...document.querySelectorAll<HTMLElement>("section")].find(
+    (el) => el.getAttribute("aria-label") === landingOffersLabel,
+  );
+  const landingFallback =
+    landingOffersSection?.querySelector<HTMLElement>('a[href="/offers"]') ??
+    document.querySelector<HTMLElement>('main a[href="/offers"]');
+  landingFallback?.focus();
+}
+
 /** Full-screen coupon sheet on phones, centred 560px modal on desktop; Esc, close, scrim and back gesture close it. */
 export function OfferCouponDialog({
   offer,
@@ -123,7 +152,7 @@ export function OfferCouponDialog({
     if (open) {
       returnFocusRef.current = returnFocusTo;
     } else if (wasOpenRef.current) {
-      returnFocusRef.current?.focus();
+      restoreOfferDialogFocus(returnFocusRef.current);
     }
     wasOpenRef.current = open;
   }, [open, returnFocusTo]);
@@ -171,10 +200,8 @@ export function OfferCouponDialog({
           aria-modal="true"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
-            if (returnFocusTo !== null) {
-              event.preventDefault();
-              returnFocusTo.focus();
-            }
+            event.preventDefault();
+            restoreOfferDialogFocus(returnFocusRef.current ?? returnFocusTo);
           }}
           className="dialog-content dialog-sheet offer-dialog-static fixed inset-0 z-50 flex flex-col bg-sprout-50 text-fl-ink outline-none motion-reduce:animate-none md:inset-auto md:top-1/2 md:left-1/2 md:max-h-[90dvh] md:w-[calc(100%-2rem)] md:max-w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-3xl md:border md:border-fl-hair md:shadow-2xl"
         >

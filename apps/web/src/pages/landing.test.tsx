@@ -301,6 +301,8 @@ describe("public landing route", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByRole("region", { name: "今日好康" })).toBeNull();
     });
+    // Trigger tile & Today's Offers unmounted together -> falls back to Hero Offers CTA rather than <body>
+    expect(screen.getByRole("link", { name: /^逛好康$/ })).toHaveFocus();
     await waitFor(() => {
       expect(
         (window.history.state as { offerDialog?: string } | null)?.offerDialog,
