@@ -6,6 +6,8 @@ status: accepted
 
 ADR 0014 left long-haul cities with 1-2 fares, never showed a nonstop fare when a connection was cheaper (Seattle nonstop NT$22,654 hidden behind NT$21,924 with a stop), and moved the two rotating `TPE` Asia month queries to Japan and Korea, which drops Southeast Asia and China/HK/Macau from 4-5 fares a city to 2-3; its "Southeast Asia 4-5" consequence was a miscount. Probing on 2026-11-25 also showed: Songshan (`TSA`) fares were dearer than `TPE` for all 21 board cities (median +NT$19,030); a Canada-scoped query prices Montreal, which the North America query never does; and the cheapest-month rule picks the month most cities already sit in (North America: 27 of 35 in December), so its fares mostly repeat. This amends ADR 0014 decisions 2, 3, 4 and 6.
 
+> Amended by [ADR 0020](0020-deal-gated-midpoint-signal-and-rolling-72h-board.md): decisions 3, 4, 5, 6 and 7 (deterministic 3-day chronological month sweep with `travel_duration=1`, hybrid `SERPAPI_KEY_LONG2` boost for Japan/KHH, and retirement of `Nonstop Fare` dedicated queries and sub-line).
+
 ## Decision
 
 1. **Max 2 stops in the query**: every Explore query without a month sends `stops=3`, so Google picks the cheapest fare of at most 2 stops instead of one the board then drops. A month-scoped query sends no `stops`: Explore answers `stops` together with `month` with empty results (probed 2026-11-26), so those fares rely on admission's 3-stop guard.

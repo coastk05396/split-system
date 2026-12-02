@@ -37,10 +37,18 @@ function installTsExtensionHook(): void {
 
 async function main(): Promise<void> {
   installTsExtensionHook();
-  const { collectDailyFlights, formatDailyFlightsSyncSql, logDailyFlightsSummary } =
-    await import("../src/flights/pipeline.ts");
+  const {
+    collectDailyFlights,
+    formatDailyFlightsSyncSql,
+    logDailyFlightsSummary,
+    mergeRetainedDailyFlights,
+    parseWranglerDailyFlights,
+    retainedDailyFlightsSql,
+  } = await import("../src/flights/pipeline.ts");
   const { serpApiFlightSource } = await import("../src/flights/serpapi.ts");
   const { freshBaselinesSql, parseWranglerBaselines } = await import("../src/flights/baselines.ts");
+  type BaselinePriceRange = import("../src/flights/baselines.ts").BaselinePriceRange;
+  type DailyFlightRow = import("../src/flights/pipeline.ts").DailyFlightRow;
 
   const cliArgs = argv.slice(2);
   const args = new Set(cliArgs);
@@ -76,7 +84,7 @@ async function main(): Promise<void> {
   const targetFlags = remote ? ["--remote", "--env", remoteEnv] : ["--local"];
   // Score against the target D1's fresh Baselines (seed-baselines), as the cron does; a dry run may
   // fall back to no Baselines when the target cannot be read (no Deal Signal), a real sync must not.
-  const resolveBaselines = async (): Promise<ReadonlyMap<string, number>> => {
+  const resolveBaselines = async (): Promise<ReadonlyMap<string, BaselinePriceRange>> => {
     try {
       const { stdout } = await execFileAsync("pnpm", [
         "exec",
@@ -103,7 +111,30 @@ async function main(): Promise<void> {
     exit(1);
   }
 
-  const sql = formatDailyFlightsSyncSql(collected.rows, {
+  const readExistingRows = async (): Promise<DailyFlightRow[]> => {
+    try {
+      const { stdout } = await execFileAsync("pnpm", [
+        "exec",
+        "wrangler",
+        "d1",
+        "execute",
+        "DB",
+        ...targetFlags,
+        "--json",
+        "--command",
+        retainedDailyFlightsSql(now),
+      ]);
+      return parseWranglerDailyFlights(stdout);
+    } catch (error) {
+      if (!dryRun) throw error;
+      console.warn("Could not read existing daily_flights from D1; dry run skips 72h merge.");
+      return [];
+    }
+  };
+  const existingRows = await readExistingRows();
+  const merged = mergeRetainedDailyFlights(existingRows, collected, now);
+
+  const sql = formatDailyFlightsSyncSql(merged.rows, {
     digestDate: collected.digestDate,
     at: now,
   });

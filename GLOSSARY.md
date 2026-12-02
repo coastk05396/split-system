@@ -33,16 +33,12 @@ One planned place or activity on one day of a Trip, with a time range, category,
 _Avoid_: Itinerary item, activity, waypoint
 
 **Daily Flights**:
-The daily board (`每日航班` / `/flights`) of round-trip fares departing Taiwan (`TPE`, `KHH`; not `TSA`), accessible both signed in and signed out, refreshed every day from Google Explore prices and linked to Trip.com for booking. Round trips only: no one-way fares.
+The daily board (`每日航班` / `/flights`) of discounted round-trip fares departing Taiwan (`TPE`, `KHH`; not `TSA`), accessible both signed in and signed out, scanned daily from Google Explore on a 3-day chronological month sweep and linked to Trip.com for booking. Round trips only: no one-way fares; qualifying fares stay up to 72 hours unless evicted earlier when re-scanned out of discount.
 _Avoid_: Flight Radar, Price Watch, Trip module
 
 **City Card**:
 One collapsed row on the Daily Flights board per destination city, summarising that city's cheapest fare and expandable to its fares.
 _Avoid_: Fare card, destination tile
-
-**Nonstop Fare**:
-The cheapest nonstop round trip from `TPE` to a long-haul city (North America, Europe, Oceania), shown as a second line on its City Card only when it costs at most 20% more than the card's cheapest fare; tapping it opens Trip.com on its own dates, filtered to nonstop flights. Its Deal Signal uses the same Baseline and formula as any other fare.
-_Avoid_: Direct flight price, non-stop line
 
 **Route**:
 One origin airport (`TPE` or `KHH`) × destination airport combination on the Daily Flights board; a Route may carry several fares on different dates, and board coverage is counted in destination cities (one City Card each), not airports.
@@ -57,12 +53,12 @@ One of the destination areas in the Daily Flights filter: `日本`, `韓國`, `�
 _Avoid_: Continent tab, region pill, sub-region, region tab, `紐澳` (renamed `大洋洲`)
 
 **Baseline**:
-The Route's typical price range from Google Flights (`typical_price_range`: `typicalLowTwd` and `typicalHighTwd`), cached per origin and destination for 30 days, and always read on travel dates outside major holidays so the range reflects an ordinary trip. A fare is compared against the low end. Missing a Route's own range, it falls back to the same destination from `TPE`; with neither, the fare has no Baseline and no Deal Signal.
+The Route's typical price range from Google Flights (`typical_price_range`: `typicalLowTwd` and `typicalHighTwd`), cached per origin and destination for 30 days, and always read on travel dates outside major holidays so the range reflects an ordinary trip. A fare must sit strictly below `typicalLowTwd` to be admitted and is scored against the range midpoint `(typicalLowTwd + typicalHighTwd) / 2`. Missing a Route's own range, it falls back to the same destination from `TPE`; with neither, the fare has no Baseline and is not admitted.
 _Avoid_: Market price, normal price, reference price, median
 
 **Deal Signal**:
-How far a fare sits below its Baseline's typical low price, `Math.round((typicalLowTwd - priceTwd) / typicalLowTwd * 100)`, never below 0. A fare inside or above the typical range has no discount. Domain tier is `steal` (discount >= 30%, a solid green pill with a green flame), `below_market` (15-29%, plain green text) or `normal` (under 15%, nothing shown). Shown to users as `省 X%` / `Save X%`. A fare with no Baseline shows no Deal Signal at all (never a guessed one). Every fare is admitted to the board whatever its Deal Signal; the discount only decorates it. The board carries no footnote explaining it.
-_Avoid_: Strong Buy, Price Score, Price drop / 降幅 (it is not a change versus an earlier price), Good Deal (there is no deal-only admission gate)
+How far a fare below `typicalLowTwd` sits beneath its Baseline's typical midpoint `mid = (typicalLowTwd + typicalHighTwd) / 2`, `Math.round((mid - priceTwd) / mid * 100)`, never below 0. Domain tier is `steal` (discount >= 40%, a solid green pill with a green flame), `below_market` (15-39%, plain green text) or `normal` (at or above `typicalLowTwd`, under 15%, or missing Baseline; not admitted to the board). Shown to users as `省 X%` / `Save X%`. Sample fallback fares have no Baseline and show no Deal Signal at all (never a guessed one). The board carries no footnote explaining it.
+_Avoid_: Strong Buy, Price Score, Price drop / 降幅 (it is not a change versus an earlier price)
 
 **Offers**:
 The board (`好康` / `Offers`) of store promotions currently running in Taiwan, open to everyone whether signed in or not. It replaces the former personal spending statistics page; there are no favourites, reminders or user submissions. Only Offers still valid today are shown, newest start first; one ending within 3 days carries an Ending Soon label. It refreshes every morning at 06:00 Taipei and shows its last update date.

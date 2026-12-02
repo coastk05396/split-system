@@ -1,4 +1,4 @@
-import type { FlightOrigin } from "@split/shared/flights";
+import { FLIGHT_ORIGINS, flightOriginSchema, type FlightOrigin } from "@split/shared/flights";
 import { z } from "zod";
 import { sqlLiteral } from "./pipeline.js";
 import {
@@ -19,10 +19,12 @@ export interface BaselineRoute {
   dest: string;
 }
 
-export interface TypicalRange extends BaselineRoute {
+export interface BaselinePriceRange {
   typicalLowTwd: number;
   typicalHighTwd: number;
 }
+
+export interface TypicalRange extends BaselineRoute, BaselinePriceRange {}
 
 const range = (origin: FlightOrigin, dests: string): BaselineRoute[] =>
   dests.split(" ").map((dest) => ({ origin, dest }));
@@ -148,23 +150,54 @@ export const baselineKey = (origin: string, dest: string): string => `${origin}-
 /** The Routes with no Baseline inside its 30 days: what a manual refresh has to fetch. */
 export const staleBaselineRoutes = (
   routes: readonly BaselineRoute[],
-  fresh: ReadonlyMap<string, number>,
+  fresh: ReadonlyMap<string, unknown>,
 ): BaselineRoute[] => routes.filter((r) => !fresh.has(baselineKey(r.origin, r.dest)));
 
 /** The SELECT that reads the Baselines still within their 30 days, for `wrangler d1 execute --json`. */
 export const freshBaselinesSql = (now: number): string =>
-  `SELECT origin, destination, typical_low_twd FROM flight_baselines WHERE fetched_at >= ${sqlLiteral(now - BASELINE_TTL_MS)}`;
+  `SELECT origin, destination, typical_low_twd, typical_high_twd FROM flight_baselines WHERE fetched_at >= ${sqlLiteral(now - BASELINE_TTL_MS)}`;
+
+/** The SELECT that reads active-origin Baselines older than `beforeMs`, for `--before` backfill. */
+export const baselinesBeforeSql = (beforeMs: number): string =>
+  `SELECT origin, destination FROM flight_baselines WHERE fetched_at < ${sqlLiteral(beforeMs)} AND origin IN (${FLIGHT_ORIGINS.map((o) => sqlLiteral(o)).join(", ")}) ORDER BY origin, destination`;
 
 const wranglerRowsSchema = z.array(
   z.object({
     results: z.array(
-      z.object({ origin: z.string(), destination: z.string(), typical_low_twd: z.number() }),
+      z.object({
+        origin: z.string(),
+        destination: z.string(),
+        typical_low_twd: z.number(),
+        typical_high_twd: z.number(),
+      }),
     ),
   }),
 );
 
-/** Typical lows by `ORIGIN-DEST` out of `wrangler d1 execute --json` stdout of `freshBaselinesSql`. */
-export function parseWranglerBaselines(stdout: string): Map<string, number> {
+const wranglerRouteRowsSchema = z.array(
+  z.object({
+    results: z.array(
+      z.object({
+        origin: flightOriginSchema,
+        destination: z.string(),
+      }),
+    ),
+  }),
+);
+
+/** Typical price ranges by `ORIGIN-DEST` out of `wrangler d1 execute --json` stdout of `freshBaselinesSql`. */
+export function parseWranglerBaselines(stdout: string): Map<string, BaselinePriceRange> {
   const rows = wranglerRowsSchema.parse(JSON.parse(stdout)).flatMap((r) => r.results);
-  return new Map(rows.map((r) => [baselineKey(r.origin, r.destination), r.typical_low_twd]));
+  return new Map(
+    rows.map((r) => [
+      baselineKey(r.origin, r.destination),
+      { typicalLowTwd: r.typical_low_twd, typicalHighTwd: r.typical_high_twd },
+    ]),
+  );
+}
+
+/** Active-origin routes out of `wrangler d1 execute --json` stdout of `baselinesBeforeSql`. */
+export function parseWranglerBaselineRoutes(stdout: string): BaselineRoute[] {
+  const rows = wranglerRouteRowsSchema.parse(JSON.parse(stdout)).flatMap((r) => r.results);
+  return rows.map((r) => ({ origin: r.origin, dest: r.destination }));
 }

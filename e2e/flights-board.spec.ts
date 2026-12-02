@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// Layout a jsdom test cannot see: the board's desktop grid and the Nonstop Fare line, on a fixed board.
+// Layout a jsdom test cannot see: the board's desktop grid, card stub badge alignment, and phone geometry.
 const fare = (
   id: string,
   dest: string,
@@ -18,7 +18,7 @@ const fare = (
   inDate,
   priceTwd,
   discountPct,
-  tag: discountPct >= 30 ? "steal" : discountPct >= 15 ? "below_market" : "normal",
+  tag: discountPct >= 40 ? "steal" : discountPct >= 15 ? "below_market" : "normal",
   airlines: ["UA"],
   transfers,
 });
@@ -27,8 +27,8 @@ const BOARD = {
   date: "2026-11-26",
   updatedAt: "2026-11-26T00:00:00Z",
   items: [
-    fare("spn", "SPN", 17836, 1, "2026-12-05", "2026-12-12", 30),
-    fare("sea", "SEA", 21924, 1, "2026-12-10", "2026-12-17", 29),
+    fare("spn", "SPN", 17836, 1, "2026-12-05", "2026-12-12", 40),
+    fare("sea", "SEA", 21924, 1, "2026-12-10", "2026-12-17", 39),
     fare("sea-nonstop", "SEA", 22654, 0, "2027-02-18", "2027-02-24", 20),
     fare("cdg", "CDG", 142800, 2, "2027-03-01", "2027-03-10", 99),
   ],
@@ -52,10 +52,18 @@ test.describe("Daily Flights board (desktop)", () => {
   test("collapsed cards in a row share a height; an open card's neighbour keeps its own", async ({
     page,
   }) => {
-    // Seattle's Nonstop Fare line makes it the taller card; Saipan beside it stretches to match.
+    // Give Seattle an intrinsically taller collapsed header so equality with Saipan proves grid row stretch.
+    await page
+      .locator(".flight-card")
+      .filter({ hasText: "西雅圖" })
+      .locator(".flight-head")
+      .evaluate((el) => {
+        (el as HTMLElement).style.minHeight = "112px";
+      });
     let seattle = await cardBox(page, "西雅圖");
     await expect(async () => {
       seattle = await cardBox(page, "西雅圖");
+      expect(seattle.bottom - seattle.top).toBeGreaterThanOrEqual(112);
       expect(await cardBox(page, "塞班")).toEqual(seattle);
     }).toPass();
 
@@ -67,24 +75,7 @@ test.describe("Daily Flights board (desktop)", () => {
     }).toPass();
   });
 
-  test("the Nonstop Fare line opens Trip.com filtered to nonstop flights on its own dates", async ({
-    page,
-  }) => {
-    const href = await page.getByRole("link", { name: /^直飛 NT\$22,654/ }).getAttribute("href");
-    const url = new URL(href ?? "", page.url());
-    expect(url.origin).toBe(new URL(page.url()).origin);
-    expect(url.pathname).toBe("/api/v1/flights/go");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      origin: "TPE",
-      dest: "SEA",
-      outDate: "2027-02-18",
-      inDate: "2027-02-24",
-      lang: "zh-TW",
-      nonstopOnly: "1",
-    });
-  });
-
-  test("the stub deal badge aligns on the chevron line, distinguishes 29% vs 30% styles, and card entrance plays per visit only", async ({
+  test("the stub deal badge aligns on the chevron line, distinguishes 39% vs 40% styles, and card entrance plays per visit only", async ({
     page,
   }) => {
     const cardRiseAnimations = () =>
@@ -186,10 +177,10 @@ test.describe("Daily Flights board (desktop)", () => {
     // First load plays a real card-rise entrance animation
     await expectPlayingCardRise();
 
-    // 30% and 99% render filled green stamp with white text; 29% renders plain green text with transparent bg (zh).
+    // 40% and 99% render filled green stamp with white text; 39% renders plain green text with transparent bg (zh).
     // Wait for the stamp's landing scale animation to settle without a fixed sleep.
     await expect(async () => {
-      expect(await inspectStubBadge("塞班", "省 30%")).toEqual({
+      expect(await inspectStubBadge("塞班", "省 40%")).toEqual({
         backgroundColor: "rgb(4, 120, 87)",
         color: "rgb(255, 255, 255)",
         badgeInsideStub: true,
@@ -206,7 +197,7 @@ test.describe("Daily Flights board (desktop)", () => {
         badgeLeftOfChev: true,
       });
     }).toPass({ timeout: 5_000 });
-    expect(await inspectStubBadge("西雅圖", "省 29%")).toEqual({
+    expect(await inspectStubBadge("西雅圖", "省 39%")).toEqual({
       backgroundColor: "rgba(0, 0, 0, 0)",
       color: "rgb(4, 120, 87)",
       badgeInsideStub: true,
@@ -215,12 +206,12 @@ test.describe("Daily Flights board (desktop)", () => {
       badgeLeftOfChev: true,
     });
 
-    // Switching locale keeps entrance suppressed within the same /flights visit, and 29%/30%/99% styling & stub fit hold in en
+    // Switching locale keeps entrance suppressed within the same /flights visit, and 39%/40%/99% styling & stub fit hold in en
     await page.getByRole("button", { name: "切換為英文" }).click();
     await expect(page.getByRole("heading", { name: /Seattle/ })).toBeVisible();
     expect(await cardRiseAnimations()).toEqual([]);
 
-    expect(await inspectStubBadge("Saipan", "Save 30%")).toEqual({
+    expect(await inspectStubBadge("Saipan", "Save 40%")).toEqual({
       backgroundColor: "rgb(4, 120, 87)",
       color: "rgb(255, 255, 255)",
       badgeInsideStub: true,
@@ -236,7 +227,7 @@ test.describe("Daily Flights board (desktop)", () => {
       verticalOverlap: true,
       badgeLeftOfChev: true,
     });
-    expect(await inspectStubBadge("Seattle", "Save 29%")).toEqual({
+    expect(await inspectStubBadge("Seattle", "Save 39%")).toEqual({
       backgroundColor: "rgba(0, 0, 0, 0)",
       color: "rgb(4, 120, 87)",
       badgeInsideStub: true,
@@ -275,7 +266,7 @@ test.describe("Daily Flights board (phone geometry)", () => {
         outDate: "2026-12-05",
         inDate: "2026-12-12",
         priceTwd: 4308,
-        discountPct: 31,
+        discountPct: 41,
         tag: "steal",
         airlines: ["IT", "SQ"],
         transfers: 0,

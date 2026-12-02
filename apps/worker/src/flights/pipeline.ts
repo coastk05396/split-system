@@ -1,11 +1,16 @@
 import {
   computeDealSignal,
+  dealTagSchema,
   departureBounds,
+  FLIGHT_ORIGINS,
+  flightOriginSchema,
   getDestinationMeta,
   type DailyFlightItem,
   type DealTag,
   type FlightOrigin,
 } from "@split/shared/flights";
+import { z } from "zod";
+import type { BaselinePriceRange } from "./baselines.js";
 
 export interface DailyFlightRow {
   id: string;
@@ -32,8 +37,6 @@ export interface FlightCandidate {
   priceTwd: number;
   airlines: string[];
   transfers: number;
-  /** Came from a nonstop-only query: a Nonstop Fare candidate (ADR 0016, decision 7). */
-  nonstopOnly?: boolean;
 }
 
 export interface FlightSource {
@@ -47,25 +50,45 @@ export interface FlightSource {
 /** A fare with 3 or more stops is never shown. */
 const MAX_STOPS_EXCLUSIVE = 3;
 const TAIPEI_OFFSET_MS = 8 * 3_600_000;
+/** Qualifying fares from unscanned months stay on the board for up to 72 hours (ADR 0020). */
+export const FARE_RETENTION_MS = 72 * 3_600_000;
+
+/** Stable primary key for a round-trip fare per origin, destination, and departure date. */
+export const fareKey = (origin: string, dest: string, outDate: string): string =>
+  `${origin}-${dest}-${outDate}`.toLowerCase();
+
+/** Parses a persisted JSON airline code array, falling back safely if malformed. */
+export function parseAirlinesJson(json: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (Array.isArray(parsed)) {
+      const codes = parsed.filter((x): x is string => typeof x === "string" && x.length > 0);
+      if (codes.length > 0) return codes;
+    }
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "airlines_json_parse_failed", error: String(error) }));
+  }
+  return ["CI"];
+}
 
 /** Current YYYY-MM-DD in Asia/Taipei (`UTC+8`). */
 export function taipeiDate(now: number): string {
   return new Date(now + TAIPEI_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Typical lows by `ORIGIN-DEST` for the admitted Routes (D1, topped up upstream), see `scoringBaseline`. */
+/** Typical price ranges by `ORIGIN-DEST` for the scanned Routes (D1, topped up upstream), see `scoringBaseline`. */
 export type ResolveBaselines = (
   routes: { origin: FlightOrigin; dest: string }[],
   digestDate: string,
-) => Promise<ReadonlyMap<string, number>>;
+) => Promise<ReadonlyMap<string, BaselinePriceRange>>;
 
-/** Baseline tiers (ADR 0014, ADR 0018): the Route's own typical low, then the same destination from TPE; with neither, 0 (no Deal Signal). */
+/** Baseline tiers (ADR 0014, ADR 0020): the Route's own typical range, then the same destination from TPE. */
 function scoringBaseline(
-  fares: ReadonlyMap<string, number>,
+  ranges: ReadonlyMap<string, BaselinePriceRange>,
   origin: FlightOrigin,
   dest: string,
-): number {
-  return fares.get(`${origin}-${dest}`) ?? fares.get(`TPE-${dest}`) ?? 0;
+): BaselinePriceRange | undefined {
+  return ranges.get(`${origin}-${dest}`) ?? ranges.get(`TPE-${dest}`);
 }
 
 export interface CollectedDailyFlights {
@@ -75,6 +98,10 @@ export interface CollectedDailyFlights {
   completed: boolean;
   /** Upstream requests this run used. */
   upstreamCalls: number;
+  /** Stable `origin-dest-outDate` keys scanned in this run (including those rejected by the deal gate). */
+  scannedKeys: ReadonlySet<string>;
+  /** Fresh Baselines resolved for scoring in this run. */
+  baselines: ReadonlyMap<string, BaselinePriceRange>;
   rows: DailyFlightRow[];
   items: DailyFlightItem[];
 }
@@ -137,11 +164,58 @@ export function formatDailyFlightsSyncSql(
   return `${lines.join("\n")}\n`;
 }
 
+/** The SELECT that reads stored fares inside their 72-hour rolling retention window, for `wrangler d1 execute --json`. */
+export const retainedDailyFlightsSql = (now: number): string =>
+  `SELECT id, digest_date, origin, destination, out_date, in_date, price_twd, discount_pct, tag, airlines_json, transfers, created_at FROM daily_flights WHERE created_at >= ${sqlLiteral(now - FARE_RETENTION_MS)}`;
+
+const wranglerDailyFlightRowsSchema = z.array(
+  z.object({
+    results: z.array(
+      z.object({
+        id: z.string(),
+        digest_date: z.string(),
+        origin: flightOriginSchema,
+        destination: z.string(),
+        out_date: z.string(),
+        in_date: z.string(),
+        price_twd: z.number(),
+        discount_pct: z.number(),
+        tag: dealTagSchema,
+        airlines_json: z.string(),
+        transfers: z.number(),
+        created_at: z.number(),
+      }),
+    ),
+  }),
+);
+
+/** Parses `wrangler d1 execute --json` stdout from `retainedDailyFlightsSql` into `DailyFlightRow[]`. */
+export function parseWranglerDailyFlights(stdout: string): DailyFlightRow[] {
+  return wranglerDailyFlightRowsSchema
+    .parse(JSON.parse(stdout))
+    .flatMap((r) => r.results)
+    .map((r) => ({
+      id: r.id,
+      digestDate: r.digest_date,
+      origin: r.origin,
+      destination: r.destination,
+      outDate: r.out_date,
+      inDate: r.in_date,
+      priceTwd: r.price_twd,
+      discountPct: r.discount_pct,
+      tag: r.tag,
+      airlinesJson: r.airlines_json,
+      transfers: r.transfers,
+      createdAt: r.created_at,
+    }));
+}
+
 /**
- * Applies the board's admission rules to the source's fares (ADR 0013): a Curated Destination, a
+ * Applies the board's admission rules to the source's fares (ADR 0020): a Curated Destination, a
  * round trip departing from tomorrow to 6 months out, under 3 stops, the cheapest fare per
- * origin × destination × departure date. Every survivor is admitted, whatever its discount, and scored
- * against `resolveBaselines`' typical lows. Nothing is written to D1.
+ * origin × destination × departure date. A fare is admitted only when it has a fresh Baseline,
+ * sits strictly below `typicalLowTwd`, and has at least a `DEAL_SIGNAL_MIN_PCT` (15%) rounded
+ * discount below the midpoint; `normal` fares are dropped. Nothing is written to D1.
  */
 export async function collectDailyFlights(
   source: FlightSource,
@@ -150,38 +224,19 @@ export async function collectDailyFlights(
 ): Promise<CollectedDailyFlights> {
   const digestDate = taipeiDate(now);
   const candidates = await source.fetchCandidates(digestDate, now);
+  const completed = (source.answeredQueries?.() ?? candidates.length) > 0;
   const window = departureBounds(digestDate);
 
   const cheapest = new Map<string, FlightCandidate>();
   for (const c of candidates) {
-    if (getDestinationMeta(c.dest) === null || c.priceTwd <= 0) continue;
+    const meta = getDestinationMeta(c.dest);
+    if (meta === null || c.priceTwd <= 0) continue;
     if (c.outDate < window.from || c.outDate > window.to) continue;
     if (c.inDate === null || c.inDate <= c.outDate) continue;
     if (c.transfers >= MAX_STOPS_EXCLUSIVE || c.airlines.length === 0) continue;
-    // Nonstop-query fares are kept apart, never merged into a cheaper connecting fare that date.
-    const key = `${c.origin}-${c.dest}-${c.outDate}${c.nonstopOnly === true ? "-nonstop" : ""}`;
+    const key = fareKey(c.origin, meta.airport, c.outDate);
     const held = cheapest.get(key);
     if (held === undefined || c.priceTwd < held.priceTwd) cheapest.set(key, c);
-  }
-
-  // Nonstop Fares (ADR 0016, decision 7): within 20% of the city's cheapest fare, all origins.
-  const cityOf = (c: FlightCandidate) => getDestinationMeta(c.dest)?.cityCode ?? c.dest;
-  const cityCheapest = new Map<string, number>();
-  for (const c of cheapest.values()) {
-    const city = cityOf(c);
-    cityCheapest.set(city, Math.min(cityCheapest.get(city) ?? Infinity, c.priceTwd));
-  }
-  for (const [key, c] of cheapest) {
-    if (c.nonstopOnly !== true) continue;
-    // A connecting query that already priced this date nonstop for less makes it a repeat.
-    const sameDate = cheapest.get(`${c.origin}-${c.dest}-${c.outDate}`);
-    const repeats =
-      sameDate !== undefined && sameDate.transfers === 0 && sameDate.priceTwd <= c.priceTwd;
-    // Integer form of price > 1.2 × the city's cheapest, exact at +20%.
-    const tooDear = c.priceTwd * 5 > (cityCheapest.get(cityOf(c)) ?? 0) * 6;
-    if (repeats || tooDear) {
-      cheapest.delete(key);
-    }
   }
 
   const routes = new Map<string, { origin: FlightOrigin; dest: string }>();
@@ -191,20 +246,27 @@ export async function collectDailyFlights(
     if (airport !== undefined)
       routes.set(`${c.origin}-${airport}`, { origin: c.origin, dest: airport });
   }
-  const typicalLows =
-    routes.size === 0 || resolveBaselines === undefined
-      ? new Map<string, number>()
+  const ranges =
+    resolveBaselines === undefined || (!completed && routes.size === 0)
+      ? new Map<string, BaselinePriceRange>()
       : await resolveBaselines([...routes.values()], digestDate);
 
+  const scannedKeys = new Set(cheapest.keys());
   const rows: DailyFlightRow[] = [];
   const items: DailyFlightItem[] = [];
-  for (const c of cheapest.values()) {
+  for (const [id, c] of cheapest) {
     const meta = getDestinationMeta(c.dest);
     if (meta === null || c.inDate === null) continue;
-    const baseline = scoringBaseline(typicalLows, c.origin, meta.airport);
-    const { discountPct, tag } = computeDealSignal(c.priceTwd, baseline);
+    const baseline = scoringBaseline(ranges, c.origin, meta.airport);
+    if (baseline === undefined) continue;
+    const { discountPct, tag } = computeDealSignal(
+      c.priceTwd,
+      baseline.typicalLowTwd,
+      baseline.typicalHighTwd,
+    );
+    if (tag === "normal") continue;
     rows.push({
-      id: c.id,
+      id,
       digestDate,
       origin: c.origin,
       destination: meta.airport,
@@ -218,7 +280,7 @@ export async function collectDailyFlights(
       createdAt: now,
     });
     items.push({
-      id: c.id,
+      id,
       origin: c.origin,
       dest: meta.airport,
       region: meta.region,
@@ -235,9 +297,85 @@ export async function collectDailyFlights(
   return {
     digestDate,
     candidates: candidates.length,
-    completed: (source.answeredQueries?.() ?? candidates.length) > 0,
+    completed,
     upstreamCalls: source.upstreamCalls?.() ?? 0,
+    scannedKeys,
+    baselines: ranges,
     rows,
     items,
   };
+}
+
+/**
+ * Merges today's admitted deals with previously stored rows for up to `FARE_RETENTION_MS` (72h, ADR 0020):
+ * - Re-scanned route+dates (`collected.scannedKeys`) use today's result only (replaced if still a deal,
+ *   or evicted immediately if no longer discounted).
+ * - Unscanned rows stay up to 72 hours while inside tomorrow..6 months and still passing the deal gate
+ *   against a fresh Baseline, preserving original `createdAt`/`digestDate` and normalizing legacy row IDs.
+ */
+export function mergeRetainedDailyFlights(
+  existingRows: readonly DailyFlightRow[],
+  collected: CollectedDailyFlights,
+  now: number,
+): { rows: DailyFlightRow[]; items: DailyFlightItem[] } {
+  const window = departureBounds(collected.digestDate);
+  const served: readonly string[] = FLIGHT_ORIGINS;
+  const merged = new Map<string, DailyFlightRow>();
+
+  for (const row of collected.rows) {
+    merged.set(fareKey(row.origin, row.destination, row.outDate), row);
+  }
+
+  const orderedExisting = [...existingRows].sort((a, b) => b.createdAt - a.createdAt);
+  for (const row of orderedExisting) {
+    const key = fareKey(row.origin, row.destination, row.outDate);
+    if (collected.scannedKeys.has(key) || merged.has(key)) continue;
+    if (now - row.createdAt > FARE_RETENTION_MS) continue;
+    if (row.outDate < window.from || row.outDate > window.to) continue;
+    if (!served.includes(row.origin)) continue;
+    const meta = getDestinationMeta(row.destination);
+    if (meta === null) continue;
+
+    const baseline = scoringBaseline(collected.baselines, row.origin, meta.airport);
+    if (baseline === undefined) continue;
+    const rescored = computeDealSignal(
+      row.priceTwd,
+      baseline.typicalLowTwd,
+      baseline.typicalHighTwd,
+    );
+    if (rescored.tag === "normal") continue;
+
+    merged.set(key, {
+      ...row,
+      id: key,
+      destination: meta.airport,
+      discountPct: rescored.discountPct,
+      tag: rescored.tag,
+    });
+  }
+
+  const rows = [...merged.values()].sort(
+    (a, b) =>
+      a.priceTwd - b.priceTwd || a.outDate.localeCompare(b.outDate) || a.id.localeCompare(b.id),
+  );
+  const items: DailyFlightItem[] = rows.flatMap((row) => {
+    const meta = getDestinationMeta(row.destination);
+    if (meta === null) return [];
+    return [
+      {
+        id: row.id,
+        origin: row.origin,
+        dest: meta.airport,
+        region: meta.region,
+        outDate: row.outDate,
+        inDate: row.inDate,
+        priceTwd: row.priceTwd,
+        discountPct: row.discountPct,
+        tag: row.tag,
+        airlines: parseAirlinesJson(row.airlinesJson),
+        transfers: row.transfers,
+      },
+    ];
+  });
+  return { rows, items };
 }

@@ -53,7 +53,7 @@ describe("public landing route", () => {
     expect(screen.getByRole("link", { name: "服務條款" })).toBeVisible();
   });
 
-  it("shows the same v3 city cards as /flights: city-only name, route chip, fare-count pill, no directness, solid pill from 30%", async () => {
+  it("shows the same v3 city cards as /flights: city-only name, route chip, fare-count pill, no directness, solid pill from 40%", async () => {
     const { api } = renderApp({ path: "/landing" });
     const board = await screen.findByRole("region", { name: "今日浮動特價機票" });
     const cards = await within(board).findAllByRole("heading", { level: 2 });
@@ -88,7 +88,7 @@ describe("public landing route", () => {
           outDate: "2026-12-01",
           inDate: "2026-12-05",
           priceTwd: 5000,
-          discountPct: 35,
+          discountPct: 45,
           tag: "steal",
           airlines: ["MM"],
           transfers: 0,
@@ -127,8 +127,9 @@ describe("public landing route", () => {
     const osakaToggle = within(board).getByRole("button", { name: /大阪/ });
     const seoulToggle = within(board).getByRole("button", { name: /首爾/ });
 
-    const stealBadge = within(tokyoToggle).getByText("省 35%");
+    const stealBadge = within(tokyoToggle).getByText("省 45%");
     expect(stealBadge).toBeVisible();
+    expect(stealBadge).toHaveClass("flight-stamp");
     const belowBadge = within(osakaToggle).getByText("省 20%");
     expect(belowBadge).toBeVisible();
     expect(within(seoulToggle).queryByText(/省/)).toBeNull();

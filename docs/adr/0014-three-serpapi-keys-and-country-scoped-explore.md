@@ -26,3 +26,7 @@ The board under-covered Japan, Korea and the long-haul areas, and showed expensi
 ## Amendments (2026-11-25)
 
 - Decisions 2, 3, 4 and 6 are amended by ADR 0016: no `TSA` query or gate, `stops=3` on every query, a fourth key for nonstop and extra month queries, and months chosen by the fewest cities. The "Southeast Asia 4-5" consequence was a miscount: these queries give it 2-3.
+
+## Amendments (2026-12-01)
+
+- Decisions 1 and 2 are amended by ADR 0020: `SERPAPI_KEY_LONG2` also runs hybrid short-haul Japan/KHH boosts (`travel_duration=1` and chronological months), short-haul sweeps `m1..m5` chronologically on a 3-day rotation with 72h rolling retention, and missing Baselines exclude fares from Daily Flights instead of showing unbadged fares.

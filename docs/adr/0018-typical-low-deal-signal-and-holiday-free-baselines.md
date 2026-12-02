@@ -6,6 +6,8 @@ status: accepted
 
 Comparing fares against the top of Google Flights' `typical_price_range` (`typicalHighTwd`) marked almost every fare on the Daily Flights board with a large `省 X%` badge (often 50–60%), even when Google Flights called the price "typical". Many cached Baselines were also probed on year-end holiday dates (12/28–1/1), inflating the stored range. Visitors lose trust when the board contradicts Google. This amends ADR 0013 (decisions 7 and 8).
 
+> Amended by [ADR 0020](0020-deal-gated-midpoint-signal-and-rolling-72h-board.md): decisions 1 and 2 (`priceTwd < typicalLowTwd` gates admission, `Deal Signal` measures discount below the typical midpoint `(typicalLowTwd + typicalHighTwd) / 2` with ≥15% admission and ≥40% `steal`).
+
 ## Decision
 
 1. **Compare against the typical low** (amends ADR 0013, decision 8): `computeDealSignal` compares `priceTwd` against the Route's `typicalLowTwd` (`Math.round((typicalLowTwd - priceTwd) / typicalLowTwd * 100)`, floored at 0). A fare inside or above Google's typical range has discount 0 and `normal` (shows nothing).

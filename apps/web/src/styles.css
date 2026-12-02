@@ -1413,7 +1413,7 @@ body::before {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
 }
 
-/* Two-column rows: collapsed cards share the taller one's height (e.g. a Nonstop Fare line),
+/* Two-column rows: collapsed cards share the taller one's height (e.g. a 3-line narrow header),
    except beside an open card, which would leave its neighbour a tall empty box. */
 @container flight-city-grid (min-width: 732px) {
   .flight-city-grid > li {
