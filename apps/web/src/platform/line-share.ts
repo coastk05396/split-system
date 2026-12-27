@@ -5,7 +5,12 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useDeps } from "../app/AppProviders.js";
 import type { ApiClient } from "../api/client.js";
-import { LineShareUnavailableError, type LineMessage, type LineSignIn } from "./line.js";
+import {
+  LineShareUnavailableError,
+  type LineMessage,
+  type LineSignIn,
+  type ShareOptions,
+} from "./line.js";
 
 export interface LineShareContent {
   text: string;
@@ -14,6 +19,23 @@ export interface LineShareContent {
 
 export function lineShareLink(text: string): string {
   return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+}
+
+export function useLinePickerAvailability(enabled = true) {
+  const { line } = useDeps();
+  const check = enabled && line.isInClient();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!check) return;
+    let current = true;
+    void line.canPickShareTarget().then((result) => {
+      if (current) setAvailable(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [check, line]);
+  return check ? available : false;
 }
 
 /** Owns the picker protocol; an unavailable picker can still send the text through LINE. */
@@ -43,14 +65,23 @@ export function createLineShare({
         return null;
       }
     },
-    async share(content: LineShareContent, purpose: "invite" | "settlement" | "expense") {
+    async share(
+      content: LineShareContent,
+      purpose: "invite" | "settlement" | "expense",
+      pickerOptions: Pick<ShareOptions, "nativePickerOnly"> = {},
+    ) {
       try {
-        const options = { stayOpen: purpose !== "expense" };
+        const options = { stayOpen: purpose !== "expense", ...pickerOptions };
         return content.lineMessages === undefined
           ? await line.share(content.text, options)
           : await line.shareMessages(content.lineMessages, options);
       } catch (error) {
-        if (!(error instanceof LineShareUnavailableError)) throw error;
+        if (
+          pickerOptions.nativePickerOnly === true ||
+          !(error instanceof LineShareUnavailableError)
+        ) {
+          throw error;
+        }
         location.assign(lineShareLink(content.text));
         return false;
       }

@@ -38,6 +38,8 @@ export interface LineSignIn {
   share(text: string, options?: ShareOptions): Promise<boolean>;
   /** Like `share`, for any messages, such as a Flex card. */
   shareMessages(messages: LineMessage[], options?: ShareOptions): Promise<boolean>;
+  /** Whether LINE can open its native recipient picker on this page. */
+  canPickShareTarget(): Promise<boolean>;
   /**
    * Whether the app was opened from a LINE chat and the LIFF app may post into it
    * (the `chat_message.write` scope). False everywhere else, so callers hide the choice.
@@ -49,6 +51,7 @@ export interface LineSignIn {
 
 export interface ShareOptions {
   stayOpen?: boolean;
+  nativePickerOnly?: boolean;
 }
 
 export class LineShareUnavailableError extends Error {}
@@ -286,7 +289,11 @@ export function createLineSignIn(liffId: string | undefined): LineSignIn {
   ): Promise<boolean> {
     const liff = await loadLiff();
     if (liff === null) throw new LineShareUnavailableError("LIFF is not configured");
-    if (!liff.isLoggedIn() && !liff.isInClient()) {
+    const insideLiff = liff.isInClient();
+    if (options.nativePickerOnly === true && !insideLiff) {
+      throw new LineShareUnavailableError("The LINE share target picker requires the LIFF browser");
+    }
+    if (!liff.isLoggedIn() && !insideLiff) {
       markReturning();
       liff.login({ redirectUri: window.location.href });
       return false;
@@ -296,7 +303,7 @@ export function createLineSignIn(liffId: string | undefined): LineSignIn {
     }
     const result = await liff.shareTargetPicker(messages);
     if (result === undefined) return false;
-    if (liff.isInClient() && options.stayOpen !== true) liff.closeWindow();
+    if (insideLiff && options.stayOpen !== true) liff.closeWindow();
     return true;
   }
 
@@ -363,6 +370,15 @@ export function createLineSignIn(liffId: string | undefined): LineSignIn {
 
     shareMessages,
 
+    async canPickShareTarget() {
+      try {
+        const liff = await loadLiff();
+        return liff?.isInClient() === true && liff.isApiAvailable("shareTargetPicker");
+      } catch {
+        return false;
+      }
+    },
+
     async canSendToChat() {
       if (!looksLikeLineApp(navigator.userAgent)) return false;
       try {
@@ -370,7 +386,7 @@ export function createLineSignIn(liffId: string | undefined): LineSignIn {
         if (liff === null || !liff.isInClient()) return false;
         const type = liff.getContext()?.type;
         if (type !== "utou" && type !== "group" && type !== "room") return false;
-        return (await liff.permission.query("chat_message.write")).state !== "unavailable";
+        return (await liff.permission.query("chat_message.write")).state === "granted";
       } catch {
         return false;
       }

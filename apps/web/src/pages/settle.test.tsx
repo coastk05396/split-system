@@ -764,8 +764,40 @@ describe("Recording and confirming Settlements", () => {
 });
 
 describe("Notifying the Group of the Payment plan", () => {
-  it("supports keyboard navigation and restores focus when dismissed", async () => {
+  it("does not offer direct chat delivery on the ordinary web page", async () => {
     const { user } = await openSettle(owedToMe);
+
+    await user.click(await screen.findByRole("button", { name: "通知款項 ▾" }));
+
+    expect(screen.queryByRole("menuitem", { name: "當前對話框" })).toBeNull();
+  });
+
+  it.each<[string, RenderAppOptions]>([
+    ["in an ordinary browser", {}],
+    [
+      "in LINE when the recipient picker is unavailable",
+      {
+        insideLine: { idToken: null },
+        linePicker: "unavailable",
+      },
+    ],
+  ])("offers a direct LINE share link for the Payment plan %s", async (_label, options) => {
+    const { user } = await openSettle(owedToMe, undefined, options);
+
+    await user.click(await screen.findByRole("button", { name: "通知款項 ▾" }));
+
+    const item = screen.getByRole("menuitem", { name: "通知好友" });
+    const shareUrl = new URL(item.getAttribute("href") ?? "");
+    expect(shareUrl.origin).toBe("https://line.me");
+    expect(shareUrl.pathname).toBe("/R/share");
+    expect(shareUrl.searchParams.get("text")).toContain("宜庭 ➔ 小宇  NT$ 100");
+  });
+
+  it("supports keyboard navigation and restores focus when dismissed", async () => {
+    const { user } = await openSettle(owedToMe, undefined, {
+      insideLine: { idToken: null },
+      lineChat: true,
+    });
     const trigger = await screen.findByRole("button", { name: "通知款項 ▾" });
     trigger.focus();
     await user.keyboard("{Enter}");
@@ -821,5 +853,30 @@ describe("Notifying the Group of the Payment plan", () => {
       type: "flex",
       altText: "「台南小旅行」的結算通知",
     });
+  });
+
+  it.each<[string, RenderAppOptions]>([
+    ["當前對話框", { lineChat: true, lineChatFails: true }],
+    ["通知好友", { linePicker: "fails" }],
+  ])("offers a copyable Payment plan when %s fails", async (action, options) => {
+    const { user, id } = await openSettle(owedToMe, undefined, {
+      insideLine: { idToken: null },
+      ...options,
+    });
+    const trigger = await screen.findByRole("button", { name: "通知款項 ▾" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: action }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("複製分帳訊息");
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "複製分帳訊息" }));
+
+    expect(await screen.findByText("已複製分帳訊息 ✓")).toBeVisible();
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain("宜庭 ➔ 小宇  NT$ 100");
+    const link = new URL(text.trim().split("\n").at(-1) ?? "");
+    expect(link.origin).toBe(window.location.origin);
+    expect(link.pathname).toBe(`/groups/${id()}`);
+    expect(link.searchParams.get("tab")).toBe("settle");
   });
 });

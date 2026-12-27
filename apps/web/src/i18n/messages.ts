@@ -252,6 +252,7 @@ const zhTW = {
   "expenseShare.splitShares": "按份數分",
   "expenseShare.each": "每人約 {amount}",
   "expenseShare.view": "查看明細",
+  "expenseShare.pickerFailed": "無法開啟 LINE 收件人選擇畫面。請使用「複製訊息」。",
   "expenseShare.alt": "{title} {amount}",
   "expenseShare.copy": "複製訊息",
   "expenseShare.copied": "已複製訊息",
@@ -433,6 +434,9 @@ const zhTW = {
   "settleShare.sentToChat": "已發送到對話框 ✓",
   "settleShare.sharedLine": "已分享到 LINE ✓",
   "settleShare.copied": "已複製分帳訊息 ✓",
+  "settleShare.chatFailed":
+    "LINE 未能傳送到當前對話框。請從聊天室重新開啟小芽，或使用「複製分帳訊息」。",
+  "settleShare.pickerFailed": "無法開啟 LINE 收件人選擇畫面。請使用「複製分帳訊息」。",
   "settleShare.subtitle": "還有 {count} 筆沒結清",
   "settleShare.owes": "{payer} ➔ {receiver}",
   "settleShare.action": "前往結算",

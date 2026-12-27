@@ -254,6 +254,7 @@ export const en: Record<MessageId, string> = {
   "expenseShare.splitShares": "Split by shares",
   "expenseShare.each": "About {amount} each",
   "expenseShare.view": "View details",
+  "expenseShare.pickerFailed": "Couldn't open LINE's recipient picker. Choose Copy message.",
   "expenseShare.alt": "{title} {amount}",
   "expenseShare.copy": "Copy message",
   "expenseShare.copied": "Message copied",
@@ -441,6 +442,9 @@ export const en: Record<MessageId, string> = {
   "settleShare.sentToChat": "Sent to chat ✓",
   "settleShare.sharedLine": "Shared via LINE ✓",
   "settleShare.copied": "Copied settlement text ✓",
+  "settleShare.chatFailed":
+    "LINE couldn't send to this chat. Reopen Sprout from the chat or choose Copy settlement text.",
+  "settleShare.pickerFailed": "Couldn't open LINE's recipient picker. Choose Copy settlement text.",
   "settleShare.subtitle": "{count} still to settle",
   "settleShare.owes": "{payer} ➔ {receiver}",
   "settleShare.action": "Settle up",

@@ -10,7 +10,7 @@ import {
 } from "@split/shared";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { ArrowRight, ChevronDown, MessageCircle, Send } from "lucide-react";
+import { ArrowRight, ChevronDown, Copy, MessageCircle, Send } from "lucide-react";
 import {
   AvatarTip,
   card,
@@ -24,13 +24,19 @@ import { dateHeading, memberPictures } from "../expenses/ExpenseList.js";
 import { localName } from "../i18n/format.js";
 import { useMembers } from "../groups/api.js";
 import { useIsUpdating } from "../groups/cache-persistence.js";
-import { useLineShare } from "../platform/line-share.js";
+import { lineShareLink, useLinePickerAvailability, useLineShare } from "../platform/line-share.js";
 import { CountUp } from "../shell/CountUp.js";
 import { SproutMascot, Sparkles } from "../shell/SproutMascot.js";
 import { useBalances, useRecordSettlement, useSettlementAction, useSettlements } from "./api.js";
 import { BalanceChart, type BalanceRow } from "./BalanceChart.js";
 import { ConfirmSettlementDialog } from "./ConfirmSettlementDialog.js";
-import { buildSettledCard, settledFlexMessage, settleShareContent } from "./settle-card.js";
+import {
+  buildSettleCard,
+  buildSettledCard,
+  settledFlexMessage,
+  settleShareContent,
+  settleText,
+} from "./settle-card.js";
 import { usePaymentPlan } from "./use-payment-plan.js";
 
 import { SettledStamp } from "./SettledStamp.js";
@@ -236,9 +242,19 @@ function SettleNotifyActions({
   nameOf: (id: string) => string;
   onNotice: (text: string, isError?: boolean) => void;
 }) {
-  const sharing = useLineShare();
+  const sharing = useLineShare(true);
+  const pickerAvailable = useLinePickerAvailability();
   const [busy, setBusy] = useState(false);
   const prepare = () => paymentPlanShare(sharing, payments, group, currency, nameOf);
+  const paymentText = () => settleText(buildSettleCard(payments, group, currency, nameOf));
+  const itemClass =
+    "press-pill flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-ink outline-none data-[highlighted]:bg-sprout-100 data-[disabled]:opacity-60";
+  const shareLabel = (
+    <>
+      <MessageCircle aria-hidden="true" className="size-3.5 text-sprout-600" />
+      {t("settleShare.shareLine")}
+    </>
+  );
 
   async function sendToChat() {
     if (busy) return;
@@ -246,8 +262,8 @@ function SettleNotifyActions({
     try {
       await sharing.post((await prepare()).lineMessages);
       onNotice(t("settleShare.sentToChat"));
-    } catch (error) {
-      onNotice(failureMessage(error), true);
+    } catch {
+      onNotice(t("settleShare.chatFailed"), true);
     } finally {
       setBusy(false);
     }
@@ -257,12 +273,21 @@ function SettleNotifyActions({
     if (busy) return;
     setBusy(true);
     try {
-      const sent = await sharing.share(await prepare(), "settlement");
+      const sent = await sharing.share(await prepare(), "settlement", { nativePickerOnly: true });
       if (sent) onNotice(t("settleShare.sharedLine"));
-    } catch (error) {
-      onNotice(failureMessage(error), true);
+    } catch {
+      onNotice(t("settleShare.pickerFailed"), true);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyPaymentText() {
+    try {
+      await navigator.clipboard.writeText(paymentText());
+      onNotice(t("settleShare.copied"));
+    } catch (error) {
+      onNotice(failureMessage(error), true);
     }
   }
 
@@ -281,19 +306,28 @@ function SettleNotifyActions({
           sideOffset={6}
           className="menu-content glass-dialog surface-card z-20 flex w-40 flex-col gap-1 rounded-2xl border border-sprout-200/90 bg-white/95 p-1.5 shadow-lg"
         >
-          <Menu.Item
-            onSelect={() => void sendToChat()}
-            className="press-pill flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-ink outline-none data-[highlighted]:bg-sprout-100"
-          >
-            <Send aria-hidden="true" className="size-3.5 text-sprout-600" />
-            {t("settleShare.sendToChat")}
-          </Menu.Item>
-          <Menu.Item
-            onSelect={() => void shareLine()}
-            className="press-pill flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-ink outline-none data-[highlighted]:bg-sprout-100"
-          >
-            <MessageCircle aria-hidden="true" className="size-3.5 text-sprout-600" />
-            {t("settleShare.shareLine")}
+          {sharing.chatAvailable && (
+            <Menu.Item onSelect={() => void sendToChat()} className={itemClass}>
+              <Send aria-hidden="true" className="size-3.5 text-sprout-600" />
+              {t("settleShare.sendToChat")}
+            </Menu.Item>
+          )}
+          {pickerAvailable !== false ? (
+            <Menu.Item
+              disabled={pickerAvailable === null}
+              onSelect={() => void shareLine()}
+              className={itemClass}
+            >
+              {shareLabel}
+            </Menu.Item>
+          ) : (
+            <Menu.Item asChild className={itemClass}>
+              <a href={lineShareLink(paymentText())}>{shareLabel}</a>
+            </Menu.Item>
+          )}
+          <Menu.Item onSelect={() => void copyPaymentText()} className={itemClass}>
+            <Copy aria-hidden="true" className="size-3.5 text-sprout-600" />
+            {t("settleShare.copyMessage")}
           </Menu.Item>
         </Menu.Content>
       </Menu.Portal>
