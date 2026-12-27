@@ -166,6 +166,16 @@ it("starts LINE login before sharing a card in an external browser", async () =>
   expect(liff.shareTargetPicker).not.toHaveBeenCalled();
 });
 
+it("rejects native-only sharing in a non-LIFF browser", async () => {
+  liff.isInClient.mockReturnValueOnce(false);
+  const line = createLineSignIn("liff-id");
+
+  await expect(line.share("Join us", { nativePickerOnly: true })).rejects.toBeInstanceOf(
+    LineShareUnavailableError,
+  );
+  expect(liff.shareTargetPicker).not.toHaveBeenCalled();
+});
+
 it("reports when LINE cannot show the recipient picker", async () => {
   liff.isApiAvailable.mockReturnValueOnce(false);
   await expect(createLineSignIn("liff-id").share("Join us")).rejects.toBeInstanceOf(
@@ -215,11 +225,14 @@ describe("posting into the current LINE chat", () => {
     await expect(createLineSignIn("liff-id").canSendToChat()).resolves.toBe(false);
   });
 
-  it("is hidden when the LIFF app lacks the chat_message.write scope", async () => {
-    inLineApp();
-    liff.permission.query.mockResolvedValue({ state: "unavailable" });
-    await expect(createLineSignIn("liff-id").canSendToChat()).resolves.toBe(false);
-  });
+  it.each(["unavailable", "prompt"])(
+    "does not offer chat delivery when chat_message.write is %s",
+    async (state) => {
+      inLineApp();
+      liff.permission.query.mockResolvedValue({ state });
+      await expect(createLineSignIn("liff-id").canSendToChat()).resolves.toBe(false);
+    },
+  );
 
   it("is hidden outside the LINE app without asking LIFF anything", async () => {
     Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Chrome/120" });

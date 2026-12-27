@@ -227,7 +227,11 @@ describe("sharing a new Expense", () => {
     // The card opens through the Group's Invite, so someone outside the Group can get in.
     const link = `${window.location.origin}/join/`;
     const next = encodeURIComponent(`/groups/${id()}/expenses/`);
-    expect(dialog.getByRole("button", { name: "透過 LINE 分享" })).toBeVisible();
+    const line = dialog.getByRole<HTMLAnchorElement>("link", { name: "透過 LINE 分享" });
+    const lineUrl = new URL(line.href);
+    expect(lineUrl.origin).toBe("https://line.me");
+    expect(lineUrl.pathname).toBe("/R/share");
+    expect(lineUrl.searchParams.get("text")).toContain("火鍋");
     await user.click(dialog.getByRole("button", { name: "複製訊息" }));
     expect(await navigator.clipboard.readText()).toContain(link);
     expect(await navigator.clipboard.readText()).toContain(`?next=${next}`);
@@ -249,6 +253,20 @@ describe("sharing a new Expense", () => {
 
     expect(lineShareMessages).toHaveLength(1);
     expect(lineShareMessages[0]).toMatchObject({ type: "flex", altText: "火鍋 NT$ 2,160" });
+  });
+
+  it("offers to copy the Expense text if the LINE picker fails", async () => {
+    const user = userEvent.setup();
+    openNewExpense({ insideLine: { idToken: null }, linePicker: "fails" });
+
+    await recordDinner(user);
+    await user.click(await screen.findByRole("button", { name: "分享" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "分享這筆開銷" }));
+    await user.click(dialog.getByRole("button", { name: "透過 LINE 分享" }));
+
+    expect(await dialog.findByText(/無法開啟 LINE.*複製訊息/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "複製訊息" }));
+    expect(await navigator.clipboard.readText()).toContain("火鍋");
   });
 });
 

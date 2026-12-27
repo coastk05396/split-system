@@ -104,6 +104,8 @@ export function createFakeSignIn(
       lineShareMessages.push(...messages);
       return pickerResult();
     },
+    canPickShareTarget: () =>
+      Promise.resolve(options.insideLine !== undefined && options.linePicker !== "unavailable"),
     canSendToChat: () => Promise.resolve(options.lineChat === true),
     sendToChat:
       options.sendToChat ??

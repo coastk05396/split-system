@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useDeps } from "../app/AppProviders.js";
 import { t } from "../i18n/messages.js";
 import { type LineMessage } from "../platform/line.js";
-import { lineShareLink, useLineShare } from "../platform/line-share.js";
+import { lineShareLink, useLinePickerAvailability, useLineShare } from "../platform/line-share.js";
 import { failureMessage } from "./ui.js";
 
 /** What one share dialog sends, in each of the ways a person can send it. */
@@ -42,7 +42,8 @@ export function ShareButtons({
   invite?: boolean;
 }) {
   const { line } = useDeps();
-  const insideLine = line.isInClient();
+  const pickerAvailable = useLinePickerAvailability(!invite);
+  const usePicker = invite ? line.isInClient() : pickerAvailable !== false;
   const sharing = useLineShare();
   const [notice, setNotice] = useState("");
   const [justCopied, setJustCopied] = useState(false);
@@ -59,10 +60,12 @@ export function ShareButtons({
 
   async function share() {
     try {
-      const sent = await sharing.share(content, invite ? "invite" : "expense");
+      const sent = invite
+        ? await sharing.share(content, "invite")
+        : await sharing.share(content, "expense", { nativePickerOnly: true });
       if (sent) setNotice(t("invite.shared"));
     } catch {
-      setNotice(failureMessage(null));
+      setNotice(invite ? failureMessage(null) : t("expenseShare.pickerFailed"));
     }
   }
 
@@ -96,11 +99,12 @@ export function ShareButtons({
     <>
       <div className="flex flex-col gap-3">
         {invite && copyButton}
-        {!invite || insideLine ? (
+        {usePicker ? (
           <button
             type="button"
+            disabled={pickerAvailable === null}
             onClick={() => void share()}
-            className={`${brandButton} bg-line hover:bg-line/90`}
+            className={`${brandButton} bg-line hover:bg-line/90 disabled:opacity-60`}
           >
             {lineLabel}
           </button>

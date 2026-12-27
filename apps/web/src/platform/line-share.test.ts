@@ -5,7 +5,7 @@ import { createFakeSignIn } from "../../test/fake-sign-in.js";
 import { createApiClient } from "../api/client.js";
 import { createSession } from "../auth/session.js";
 import type { RenderAppOptions } from "../../test/render-app.js";
-import type { LineMessage } from "./line.js";
+import { LineShareUnavailableError, type LineMessage } from "./line.js";
 import { createLineShare } from "./line-share.js";
 
 const content = {
@@ -78,6 +78,15 @@ describe("LINE sharing", () => {
     const [one, two] = await Promise.all([first, second]);
     expect(one).toMatch(/^token-/);
     expect(two).toBe(one);
+  });
+
+  it("keeps the page open if the native-only picker becomes unavailable", async () => {
+    const { sharing, assign } = await setup({ linePicker: "unavailable" });
+
+    await expect(
+      sharing.share(content, "settlement", { nativePickerOnly: true }),
+    ).rejects.toBeInstanceOf(LineShareUnavailableError);
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it("keeps chat-post failures visible to the caller", async () => {
